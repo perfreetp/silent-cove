@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>盐灶结晶锅剖面仿真</title>
+<style>
+  :root{
+    --bg:#f3efe6; --fg:#2b2620; --panel:#fffdf7; --line:#d8cfbe; --accent:#b4532a;
+    --accent2:#2f6f8f; --good:#3d7a4f; --warn:#a8731f; --chip:#efe7d6;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#1d1a16; --fg:#ece4d6; --panel:#27231d; --line:#3d362c; --accent:#e08155;
+      --accent2:#7db8d4; --good:#86c495; --warn:#d9ad5e; --chip:#332d24;
+      color-scheme: dark;
+    }
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--fg);
+    font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+    padding:16px max(16px,env(safe-area-inset-right)) 32px max(16px,env(safe-area-inset-left));
+  }
+  .wrap{max-width:1220px;margin:0 auto}
+  h1{font-size:20px;margin:4px 0 2px}
+  .sub{color:var(--fg);opacity:.72;font-size:13px;margin-bottom:12px}
+  .cards{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:10px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+  .card .k{font-size:12px;opacity:.7}
+  .card .v{font-size:17px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+  .card .v small{font-weight:400;font-size:11px;opacity:.7}
+  .card.ctrl{opacity:.85}
+  .canvas-box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;position:relative;overflow-x:auto}
+  canvas{display:block;width:100%;height:auto;min-width:760px;border-radius:8px}
+  .controls{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .panel h3{margin:0 0 8px;font-size:14px}
+  .row{display:flex;align-items:center;gap:10px;margin:8px 0}
+  .row label{font-size:13px;min-width:86px}
+  input[type=range]{flex:1;accent-color:var(--accent)}
+  .val{font-variant-numeric:tabular-nums;font-weight:700;min-width:54px;text-align:right;font-size:13px}
+  .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  button{
+    border:1px solid var(--line);background:var(--chip);color:var(--fg);
+    border-radius:8px;padding:6px 14px;font-size:13px;cursor:pointer;font-family:inherit;
+  }
+  button:hover{border-color:var(--accent)}
+  button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  select{font-family:inherit;font-size:13px;padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
+  .timeline{margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .tl-row{display:flex;align-items:center;gap:12px}
+  .tl-row input{flex:1}
+  .badge{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--chip);border:1px solid var(--line)}
+  .badge.live{color:var(--good);border-color:var(--good)}
+  .badge.replay{color:var(--warn);border-color:var(--warn)}
+  .probe{
+    position:absolute;right:18px;top:18px;width:230px;background:var(--panel);
+    border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;
+    box-shadow:0 6px 20px rgba(0,0,0,.12);display:none;
+  }
+  .probe h4{margin:0 0 6px;font-size:13px;color:var(--accent)}
+  .probe .prow{display:flex;justify-content:space-between;margin:3px 0;font-variant-numeric:tabular-nums}
+  .probe .hint{font-size:11px;opacity:.65;margin-top:6px;line-height:1.5}
+  .eq{margin-top:14px;font-size:12.5px;line-height:1.75;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+  .eq b{color:var(--accent2)}
+  .eq code{background:var(--chip);padding:1px 5px;border-radius:5px}
+  .preset{margin-top:10px;font-size:12.5px;background:var(--chip);border:1px solid var(--line);border-radius:10px;padding:8px 12px;line-height:1.6}
+  @media (max-width:900px){ .cards{grid-template-columns:repeat(3,1fr)} .controls{grid-template-columns:1fr} }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.0/fabric.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <h1>盐灶结晶锅 · 剖面仿真</h1>
+  <div class="sub">Fabric.js 绘制 ｜ 热平衡、Antoine 蒸气压、NaCl 溶解度曲线、结晶/回溶动力学全部实时积分，无预设曲线 ｜ 火焰仅做形状变化（简化项）</div>
+
+  <div class="cards">
+    <div class="card"><div class="k">卤水温度（主锅）</div><div class="v" id="cT">—</div></div>
+    <div class="card"><div class="k">盐浓度（质量分数）</div><div class="v" id="cX">—</div></div>
+    <div class="card"><div class="k">相对饱和度 x/x<sub>s</sub></div><div class="v" id="cS">—</div></div>
+    <div class="card"><div class="k">锅底晶层厚度</div><div class="v" id="cH">—</div></div>
+    <div class="card"><div class="k">蒸发速率</div><div class="v" id="cE">—</div></div>
+    <div class="card"><div class="k">卤水存量 / 仿真时刻</div><div class="v" id="cV">—</div></div>
+  </div>
+
+  <div class="canvas-box" id="canvasBox">
+    <canvas id="c" width="1180" height="560"></canvas>
+    <div class="probe" id="probe">
+      <h4 id="probeTitle">锅壁测点</h4>
+      <div class="prow"><span>该处晶层厚度</span><b id="probeH">—</b></div>
+      <div class="prow"><span>当前浓度</span><b id="probeX">—</b></div>
+      <div class="prow"><span>该处温度</span><b id="probeT">—</b></div>
+      <div class="hint">点击主锅锅壁/锅底任一处可改选测点；再次点击该处取消选中。晶层视觉厚度为演示放大，读数为真实厚度。</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="panel">
+      <h3>火力与补卤</h3>
+      <div class="row">
+        <label>火门开度</label>
+        <input type="range" id="fire" min="0" max="10" step="1" value="0">
+        <span class="val" id="fireVal">0 格</span>
+      </div>
+      <div class="row">
+        <label>输卤阀门</label>
+        <input type="range" id="valve" min="0" max="10" step="1" value="0">
+        <span class="val" id="valveVal">0 格</span>
+      </div>
+      <div class="btns">
+        <button id="btnPause">暂停</button>
+        <button id="btnReset" class="primary">重置到预置卤水</button>
+        <label style="font-size:13px;display:flex;align-items:center;gap:6px">时间倍率
+          <select id="speed"><option>10×</option><option>30×</option><option selected>60×</option><option>120×</option></select>
+        </label>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>对照锅（同预置卤水，封盖、不加热）</h3>
+      <div class="row"><label>温度</label><span class="val" id="ctrlT">—</span></div>
+      <div class="row"><label>浓度</label><span class="val" id="ctrlX">—</span></div>
+      <div class="row"><label>晶层厚度</label><span class="val" id="ctrlH">—</span></div>
+      <div class="preset">
+        <b>预置工况：</b>25&nbsp;°C 下<b>恰好饱和</b>的 NaCl 卤水 10.0&nbsp;L（x = 26.55%），无晶层。
+        建议先把火门只开 <b>1 格</b>：卤水升温到新温度对应的饱和边界，蒸发刚驱动微量结晶、浓度被结晶钉在饱和线上不再继续变浓；
+        再开大到 4–6 格，观察沸腾蒸发下晶层如何持续增厚。
+      </div>
+    </div>
+  </div>
+
+  <div class="timeline">
+    <div class="tl-row">
+      <span class="badge live" id="modeBadge">实时</span>
+      <input type="range" id="tl" min="0" max="0" step="1" value="0" disabled>
+      <span class="val" id="tlTime">00:00:00</span>
+      <button id="btnLive">回到实时</button>
+    </div>
+    <div class="hint" style="font-size:12px;opacity:.7;margin-top:6px">拖动时间轴：火焰形状、液面与气泡、浓度、晶层全部按历史快照插值退回当时状态；回放中操作不写入历史。</div>
+  </div>
+
+  <div class="eq">
+    <b>实时求解的物理关系（每步 1 s 仿真时间，显式积分）</b><br>
+    ① 卤水密度 <code>ρ = 1000 + 700x</code>（kg/m³）；物料守恒分别追踪水质量 M<sub>w</sub> 与盐质量 M<sub>s</sub>，<code>x = M<sub>s</sub>/(M<sub>s</sub>+M<sub>w</sub>)</code>。<br>
+    ② NaCl 溶解度（质量分数，线性拟合实测数据）<code>x<sub>s</sub>(T) = 0.2636 + 7.5×10⁻⁵·(T−25)</code>；过饱和度 <code>σ = (x−x<sub>s</sub>)/x<sub>s</sub></code>。<br>
+    ③ 沸点升高 <code>T<sub>b</sub> = 100 + 0.95·K<sub>b</sub>·m</code>，K<sub>b</sub>=0.512，质量摩尔浓度 <code>m = x/[(1−x)·0.05844]</code>（饱和卤水约 103&nbsp;°C）；沸腾时有液相即钉在 T<sub>b</sub>，余热全部按潜热蒸发，浅液层蒸发面积几何减弱。<br>
+    ④ 热平衡 <code>ρVc<sub>p</sub>dT = (P<sub>火</sub>−UA·(T−T<sub>a</sub>))dt − L·dm<sub>ev</sub></code>，c<sub>p</sub>=3900，L=2.26×10⁶ J/kg；液位低于 0.5&nbsp;kg 触发干烧保护（停蒸发、温度封顶 120&nbsp;°C）。<br>
+    ⑤ 未沸腾时表面蒸发由 Antoine 方程驱动：<code>dm = k·A·[p*(T)−RH·p*(T<sub>a</sub>)]/p₀·dt</code>，<code>lg p* = 8.07131 − 1730.63/(233.426+T)</code>（mmHg）。<br>
+    ⑥ 结晶/回溶动力学 <code>v = k<sub>c</sub>·min(|σ|,σ<sub>max</sub>)/σ<sub>max</sub></code>，σ&gt;0 析盐、σ&lt;0 按同构关系回溶；<code>dm<sub>c</sub> = v·A<sub>湿</sub>·ρ<sub>盐</sub></code>，析盐量受物料守恒钳制（液相不会跌破 x<sub>s</sub>）——盐进入晶层后液相增速自行放慢，形成牵制。<br>
+    ⑦ 补卤浓度 x<sub>in</sub>=5%，补入即稀释并按焓加权混合降温；晶层总质量沿湿润周长分配（锅底最厚、液面处收薄到 0.4 倍），由 <code>M<sub>c</sub> = ρ<sub>盐</sub>·t₀·b·∫f ds</code> 反算各点真实厚度。
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ================= 常量与单位（SI） ================= */
+const DT = 1;                 // 仿真步长，s
+const AMBIENT = 25;           // 环境温度 °C
+const RH = 0.6;               // 相对湿度
+const CP = 3900;              // 比热 J/(kg·K)
+const LAT = 2.26e6;           // 汽化潜热 J/kg
+const UA = 60;                // 锅体散热系数 W/K
+const KW_PER_NOTCH = 4;       // 火门每格 4 kW
+const MAX_NOTCH = 10;
+const QMAX_IN = 2.0e-5;       // 阀门满开补卤 m3/s（1.2 L/min）
+const X_IN = 0.05;            // 补卤质量分数
+const K_EV = 0.0045;          // 表面蒸发系数 kg/(m2·s)
+const K_CRYS = 2e-5;          // 结晶/回溶特征速率 m/s
+const SIG_MAX = 0.02;         // 动力学饱和过饱和度
+const RHO_SALT = 2000;        // 盐晶堆积密度 kg/m3
+const VIS_T_SCALE = 1500;     // 晶层视觉放大（px/m），读数仍为真实值
+const SNAP_DT = 2;            // 快照间隔（仿真秒）
+const TAU_FLAME = 6;          // 火焰形状惯性时间常数 s
+
+/* 锅几何：梯形剖面 + 固定纵深 b */
+const PAN = { topW:0.50, botW:0.34, h:0.40, depth:0.15, wall:0.03 };
+const VMAX = PAN.depth*PAN.h*(PAN.botW+PAN.topW)/2;
+const kSlope = (PAN.topW-PAN.botW)/PAN.h;
+const widthAt = l => PAN.botW + kSlope*l;
+function levelOfV(V){
+  const b=PAN.depth, k=kSlope, w0=PAN.botW;
+  return (Math.sqrt(w0*w0 + 2*k*V/b) - w0)/k;
+}
+const rhoBrine = x => 1000 + 700*x;
+const xsat = T => 0.2636 + 7.5e-5*(T-25);
+const molality = x => x/((1-x)*0.05844);
+const tBoil = x => 100 + 0.95*0.512*molality(x);
+function pSat(T){ return Math.pow(10, 8.07131 - 1730.63/(233.426+T)); } // mmHg
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const fmt = (n,d=2)=>n.toFixed(d);
+
+/* ================= 仿真状态 ================= */
+function freshState(){
+  const T = AMBIENT, x = xsat(T);                 // 恰好饱和
+  const V = 0.010;                                // 10 L（约锅容 40%）
+  const m = V*rhoBrine(x);
+  return { t:0, T, Ms:m*x, Mw:m*(1-x), Mc:0, flame:0, fire:0, valve:0, evap:0 };
+}
+let live = freshState();
+let paused = false, replay = false, replayIdx = 0;
+let fireN = 0, valveN = 0, speedMul = 60;
+let history = []; let snapAcc = 0;
+
+function wettedPerimeter(l){
+  const slant = Math.sqrt(l*l + Math.pow(kSlope*l/2,2));
+  return PAN.botW + 2*slant;
+}
+
+/* 单步积分：火门格数、阀门格数、dt（仿真秒）、sealed=对照锅封盖 */
+function step(st, fire, valve, dt, sealed){
+  const x0 = st.Ms/(st.Ms+st.Mw);
+  const rho0 = rhoBrine(x0);
+  const V0 = (st.Ms+st.Mw)/rho0;
+  const l0 = levelOfV(V0);
+  const A_surf = widthAt(l0)*PAN.depth;
+
+  /* —— 热平衡（先不计蒸发潜热） —— */
+  const Pfire = fire*KW_PER_NOTCH*1000;
+  const loss = UA*(st.T-AMBIENT);
+  const dry = st.Mw < 0.5;    // 低液位干烧保护：停止蒸发，盐层受限升温
+  let T = st.T + (Pfire-loss)*dt/(rho0*Math.max(V0,1e-3)*CP);
+  T = Math.min(T, 120);
+  const Tb = tBoil(Math.min(x0,0.65));
+  let evap = 0;
+  if (!dry && T >= Tb){
+    /* 沸腾：有液相时温度钉在沸点，余热全部按潜热蒸发；浅液层蒸发面积自然减弱 */
+    const shallow = clamp(V0/0.0015, 0.2, 1);
+    const Qex = (T-Tb)*rho0*V0*CP;
+    evap = Math.min(Qex/LAT*shallow, Math.max(0, st.Mw-1e-4));
+    T = Tb;
+  } else if (!sealed && !dry){
+    const pd = (pSat(T)-RH*pSat(AMBIENT))/760;
+    if (pd > 0) evap = Math.min(K_EV*pd*A_surf*dt, Math.max(0, st.Mw-1e-4));
+  }
+  if (dry) T = Math.min(120, st.T + (Pfire-loss)*dt/6000);
+
+  /* —— 质量平衡：蒸发失水 —— */
+  let Mw = st.Mw - evap;
+  let Ms = st.Ms;
+
+  /* —— 补卤（受锅容钳制），低温卤按焓混合 —— */
+  let mIn = 0;
+  if (valve > 0 && !sealed){
+    const Vev = (Ms+Mw)/rhoBrine(Ms/(Ms+Mw));
+    const volIn = Math.min(valve/MAX_NOTCH*QMAX_IN*dt, Math.max(0,VMAX-Vev));
+    mIn = volIn*rhoBrine(X_IN);
+    Mw += mIn*(1-X_IN); Ms += mIn*X_IN;
+  }
+  const mLiq = Ms+Mw;
+  const x1 = Ms/mLiq;
+  if (mIn > 0){
+    T = (T*(mLiq-mIn) + AMBIENT*mIn)/mLiq;
+  }
+
+  /* —— 结晶 / 回溶 —— */
+  const xs = xsat(T);
+  const sig = (x1-xs)/xs;
+  let Mc = st.Mc;
+  const l1 = levelOfV(mLiq/rhoBrine(x1));
+  const Awet = wettedPerimeter(l1)*PAN.depth;
+  if (sig > 0){
+    const v = K_CRYS*Math.min(sig,SIG_MAX)/SIG_MAX;
+    let dm = v*Awet*RHO_SALT*dt;
+    const MsFloor = xs*Mw/(1-xs);               // 物料守恒钳制：液相不跌破饱和
+    dm = Math.min(dm, Math.max(0, Ms-MsFloor));
+    Ms -= dm; Mc += dm;
+    if (sig > 0.05){                             // 极端工况近平衡钳制（浅液层面积不足时）
+      const dm2 = Math.max(0, Ms-MsFloor);
+      Ms -= dm2; Mc += dm2;
+    }
+  } else if (sig < 0 && Mc > 0){
+    const v = K_DISS_RATE(-sig);
+    let dm = Math.min(v*Awet*RHO_SALT*dt, Mc);
+    dm = Math.min(dm, xs*Mw/(1-xs) - Ms);       // 不会溶到超过饱和
+    dm = Math.max(0, dm);
+    Mc -= dm; Ms += dm;
+  }
+
+  /* —— 火焰形状惯性（仅形状，不含燃烧细节） —— */
+  const flameTarget = fire/MAX_NOTCH;
+  const flame = st.flame + (flameTarget-st.flame)*(1-Math.exp(-dt/TAU_FLAME));
+
+  return { t:st.t+dt, T, Ms, Mw, Mc, flame, fire, valve, evap: evap/dt };
+}
+function K_DISS_RATE(negSig){ return K_CRYS*Math.min(negSig,SIG_MAX)/SIG_MAX; }
+
+/* ================= Fabric 场景 ================= */
+const canvas = new fabric.Canvas('c', { backgroundColor:null, selection:false });
+const S = 400; // px / m
+
+/* 自定义对象：卤水（梯形液面 + 波面） */
+const BrineView = fabric.util.createClass(fabric.Object, {
+  type:'brine', selectable:false, evented:false, objectCaching:false,
+  initialize(opts){ this.points=[]; this.phase=0; this.callSuper('initialize', opts); this.originX='left'; this.originY='top'; },
+  _render(ctx){
+    const p = this.points; if (p.length < 4) return;
+    const g = ctx.createLinearGradient(0,p[0].y,0,p[2].y);
+    g.addColorStop(0,'rgba(70,120,150,.78)'); g.addColorStop(1,'rgba(36,74,96,.9)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(p[0].x, p[0].y);
+    const w = p[1].x-p[0].x;
+    for(let i=0;i<=16;i++){
+      const xx = p[0].x + w*i/16;
+      const yy = p[0].y + Math.sin(this.phase+i*.9)*1.6;
+      ctx.lineTo(xx,yy);
+    }
+    ctx.lineTo(p[2].x,p[2].y); ctx.lineTo(p[3].x,p[3].y); ctx.closePath(); ctx.fill();
+  }
+});
+
+/* 自定义对象：气泡群 */
+const BubbleView = fabric.util.createClass(fabric.Object, {
+  type:'bubbles', selectable:false, evented:false, objectCaching:false,
+  initialize(opts){ this.bubbles=[]; this.callSuper('initialize', opts); this.originX='left'; this.originY='top'; },
+  setScene(points, intensity, dt, seed){
+    this.points = points; // 卤水四角
+    const target = Math.round(intensity*16);
+    while (this.bubbles.length < target){
+      this.bubbles.push({ u:Math.random(), r:2+Math.random()*3.5, vy:18+Math.random()*26, ph:Math.random()*6 });
+    }
+    if (this.bubbles.length > target) this.bubbles.length = target;
+    this.intensity = intensity; this.dt = dt; this.seed = seed;
+  },
+  _render(ctx){
+    const p = this.points; if (!p || p.length<4) return;
+    const topY = p[0].y, botY = p[2].y, topL=p[0].x, topR=p[1].x, botL=p[3].x, botR=p[2].x;
+    ctx.strokeStyle='rgba(235,245,255,.75)'; ctx.lineWidth=1;
+    for (const b of this.bubbles){
+      b.ph += this.dt*2;
+      const f = (b.ph % 6)/6;                       // 0 底 → 1 顶
+      const y = botY + (topY-botY)*f;
+      const lx = botL + (topL-botL)*f, rx = botR + (topR-botR)*f;
+      const x = lx + (rx-lx)*b.u + Math.sin(b.ph*3+b.u*9)*2;
+      ctx.beginPath(); ctx.arc(x,y,b.r,0,7); ctx.stroke();
+    }
+  }
+});
+
+/* 自定义对象：晶层（沿湿润周长的四边形条带） */
+const CrystalView = fabric.util.createClass(fabric.Object, {
+  type:'crystal', selectable:false, evented:false, objectCaching:false,
+  initialize(opts){ this.segs=[]; this.callSuper('initialize', opts); this.originX='left'; this.originY='top'; },
+  _render(ctx){
+    if (!this.segs.length) return;
+    ctx.fillStyle='rgba(247,249,255,.95)'; ctx.strokeStyle='rgba(180,195,220,.9)'; ctx.lineWidth=.8;
+    for (const s of this.segs){
+      ctx.beginPath();
+      ctx.moveTo(s.p1.x,s.p1.y); ctx.lineTo(s.p2.x,s.p2.y);
+      ctx.lineTo(s.q2.x,s.q2.y); ctx.lineTo(s.q1.x,s.q1.y); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+  }
+});
+
+/* 自定义对象：火焰（三瓣水滴形，仅形状随火力变化，全局坐标绘制） */
+const FlameView = fabric.util.createClass(fabric.Object, {
+  type:'flame', selectable:false, evented:false, objectCaching:false,
+  initialize(opts){ this.f=0; this.ph=0; this.baseX=0; this.baseY=0;
+    this.callSuper('initialize',opts); this.originX='left'; this.originY='top'; },
+  _render(ctx){
+    if (this.f < 0.02) return;
+    const f = this.f, flick = 1+Math.sin(this.ph*9)*.06*f + Math.sin(this.ph*17)*.04*f;
+    const h = 320*f*flick, w = 60*f*(1+Math.sin(this.ph*13)*.05);
+    const bx = this.baseX, by = this.baseY; // 根部中心（灶膛底）
+    const draw=(cx,hh,ww,c1,c2)=>{
+      const g=ctx.createLinearGradient(cx,by-hh,cx,by);
+      g.addColorStop(0,c1); g.addColorStop(1,c2);
+      ctx.fillStyle=g; ctx.beginPath();
+      ctx.moveTo(cx,by);
+      ctx.bezierCurveTo(cx-ww,by-hh*.35,cx-ww*.5,by-hh*.75,cx,by-hh);
+      ctx.bezierCurveTo(cx+ww*.6,by-hh*.7,cx+ww,by-hh*.3,cx,by);
+      ctx.closePath(); ctx.fill();
+    };
+    draw(bx-w*.35,h*.7,w*.5,'rgba(255,120,30,.0)','rgba(232,93,20,.9)');
+    draw(bx+w*.3,h*.75,w*.5,'rgba(255,120,30,0)','rgba(232,93,20,.9)');
+    draw(bx,h,w*.62,'rgba(255,196,60,.15)','rgba(255,150,30,.95)');
+    draw(bx,h*.55,w*.34,'rgba(255,240,170,.4)','rgba(255,214,90,.95)');
+  }
+});
+
+/* ================= 锅台几何 ================= */
+function makeStation(ox, oy, isControl){
+  const g = { ox, oy, isControl, perim:[], segs:[] };
+  const add = o => { canvas.add(o); return o; };
+
+  /* 灶体砖台（顶沿与锅底 oy+160 衔接） */
+  g.stove = add(new fabric.Rect({ left:ox-46, top:oy+158, width:292, height:362,
+    fill:isControl?'#8d8378':'#9c6b4f', rx:6, selectable:false, evented:false, opacity:.55 }));
+  /* 砖缝 */
+  for (let i=0;i<5;i++){
+    add(new fabric.Line([ox-46, oy+206+i*60, ox+246, oy+206+i*60],
+      { stroke:'rgba(60,40,30,.35)', strokeWidth:1, selectable:false, evented:false }));
+  }
+  /* 灶膛（拱形暗腔，拱顶托住锅底 oy+160） */
+  g.firebox = add(new fabric.Path('M '+(ox+28)+' '+(oy+520)+
+    ' L '+(ox+28)+' '+(oy+210)+' Q '+(ox+28)+' '+(oy+160)+' '+(ox+78)+' '+(oy+160)+
+    ' L '+(ox+122)+' '+(oy+160)+' Q '+(ox+172)+' '+(oy+160)+' '+(ox+172)+' '+(oy+210)+
+    ' L '+(ox+172)+' '+(oy+520)+' Z',
+    { fill:'#211a15', selectable:false, evented:false }));
+  /* 火门门框 + 闸板（灶膛正面居中） */
+  g.doorFrame = add(new fabric.Rect({ left:ox+71, top:oy+388, width:58, height:104,
+    fill:'rgba(0,0,0,.25)', stroke:'#5a4636', strokeWidth:3, selectable:false, evented:false }));
+  g.gate = add(new fabric.Rect({ left:ox+74, top:oy+391, width:52, height:98,
+    fill:'#3a2f26', stroke:'#7a6249', strokeWidth:2, selectable:false, evented:false }));
+  /* 火焰（根部在灶膛底，满开时火舌舔到锅底），全局坐标对象 */
+  g.flame = add(new FlameView({ left:0, top:0, originX:'left', originY:'top' }));
+  g.flame.baseX = ox+100; g.flame.baseY = oy+512;
+  /* 锅体（梯形外壁） */
+  g.panOuter = add(new fabric.Polygon([
+    {x:ox,y:oy},{x:ox+200,y:oy},{x:ox+168,y:oy+160},{x:ox+32,y:oy+160}
+  ], { fill:'#4a4038', stroke:'#2c2620', strokeWidth:3, selectable:false, evented:false }));
+  /* 卤水 / 晶层 / 气泡（锅内） */
+  g.brine = add(new BrineView({ left:0, top:0, originX:'left', originY:'top' }));
+  g.crystal = add(new CrystalView({ left:0, top:0, originX:'left', originY:'top' }));
+  g.bubbles = add(new BubbleView({ left:0, top:0, originX:'left', originY:'top' }));
+  /* 锅内壁描边（覆盖在液体之上） */
+  g.panInner = add(new fabric.Polygon([
+    {x:ox+12,y:oy+10},{x:ox+188,y:oy+10},{x:ox+156,y:oy+150},{x:ox+44,y:oy+150}
+  ], { fill:'transparent', stroke:'#221d18', strokeWidth:2.5, selectable:false, evented:false }));
+  /* 锅沿 */
+  add(new fabric.Line([ox-8,oy,ox+208,oy],{ stroke:'#2c2620', strokeWidth:5, selectable:false, evented:false }));
+
+  if (isControl){
+    /* 对照锅盖：封盖 → 无蒸发 */
+    g.lid = add(new fabric.Polygon([
+      {x:ox-10,y:oy},{x:ox+210,y:oy},{x:ox+196,y:oy-16},{x:ox+4,y:oy-16}
+    ], { fill:'#6b7d88', stroke:'#3d4d56', strokeWidth:2, selectable:false, evented:false }));
+    add(new fabric.Text('对照锅 · 封盖不加热', { left:ox+100, top:oy-44, fontSize:14,
+      fill:'#5a6b75', originX:'center', selectable:false, evented:false }));
+  } else {
+    /* 输卤管 + 阀门 */
+    g.pipe = add(new fabric.Line([ox+252,oy+34,ox+196,oy+34],
+      { stroke:'#77685c', strokeWidth:9, selectable:false, evented:false }));
+    g.pipeDrop = add(new fabric.Line([ox+196,oy+34,ox+196,oy+12],
+      { stroke:'#77685c', strokeWidth:9, selectable:false, evented:false }));
+    g.valveWheel = add(new fabric.Group([
+      new fabric.Circle({ radius:11, fill:'#c9b48f', stroke:'#6d5a40', strokeWidth:2, originX:'center', originY:'center' }),
+      new fabric.Line([-11,0,11,0],{ stroke:'#6d5a40', strokeWidth:2, originX:'center', originY:'center' }),
+      new fabric.Line([0,-11,0,11],{ stroke:'#6d5a40', strokeWidth:2, originX:'center', originY:'center' })
+    ], { left:ox+226, top:oy+34, selectable:false, evented:false }));
+    add(new fabric.Text('输卤管阀门', { left:ox+226, top:oy+52, fontSize:11,
+      fill:'#8a6d4b', originX:'center', selectable:false, evented:false }));
+    add(new fabric.Text('主锅（盐灶）', { left:ox+100, top:oy-26, fontSize:15,
+      fill:'#9a4a26', originX:'center', selectable:false, evented:false, fontWeight:'bold' }));
+    add(new fabric.Text('火门', { left:ox+100, top:oy+498, fontSize:12,
+      fill:'#d8cfbe', originX:'center', selectable:false, evented:false }));
+  }
+  return g;
+}
+const mainG = makeStation(118, 26, false);
+const ctrlG = makeStation(660, 26, true);
+
+/* 测点标记 */
+const probeMark = new fabric.Circle({ radius:6, fill:'rgba(228,129,85,.25)',
+  stroke:'#e48155', strokeWidth:2, originX:'center', originY:'center', selectable:false, evented:false, visible:false });
+canvas.add(probeMark);
+let probeSeg = -1;
+
+/* 内锅四角（canvas 坐标） */
+function innerCorners(g){
+  const {ox,oy}=g;
+  return { TL:{x:ox+12,y:oy+10}, TR:{x:ox+188,y:oy+10}, BR:{x:ox+156,y:oy+150}, BL:{x:ox+44,y:oy+150} };
+}
+function levelPoints(g, frac){
+  const c = innerCorners(g);
+  const y = c.BL.y - frac*(c.BL.y-c.TL.y);
+  const L = { x:c.BL.x+(c.TL.x-c.BL.x)*frac, y };
+  const R = { x:c.BR.x+(c.TR.x-c.BR.x)*frac, y };
+  return { L, R, y };
+}
+
+/* 构建湿润周长采样点（左液面点 → BL → BR → 右液面点），返回点与累计长度（px） */
+function buildPerimeter(g, frac, nWall=10, nBot=12){
+  const c = innerCorners(g), lp = levelPoints(g,frac);
+  const pts = [];
+  const lerp=(a,b,f)=>({x:a.x+(b.x-a.x)*f, y:a.y+(b.y-a.y)*f});
+  for (let i=0;i<=nWall;i++) pts.push(lerp(lp.L,c.BL,i/nWall));
+  for (let i=1;i<=nBot;i++) pts.push(lerp(c.BL,c.BR,i/nBot));
+  for (let i=1;i<=nWall;i++) pts.push(lerp(c.BR,lp.R,i/nWall));
+  const cum=[0];
+  for (let i=1;i<pts.length;i++) cum.push(cum[i-1]+Math.hypot(pts[i].x-pts[i-1].x, pts[i].y-pts[i-1].y));
+  return { pts, cum, total:cum[cum.length-1], lp, c };
+}
+
+/* ================= 渲染 ================= */
+function renderStation(g, st, dt){
+  const V = (st.Ms+st.Mw)/rhoBrine(st.Ms/(st.Ms+st.Mw));
+  const l = levelOfV(V), frac = clamp(l/PAN.h,0,1);
+  const { pts, cum, total, lp } = buildPerimeter(g, frac);
+  g.perim = pts; g.perimCum = cum;
+
+  /* 卤水四边形 */
+  g.brine.points = [lp.L, lp.R, innerCorners(g).BR, innerCorners(g).BL];
+  g.brine.phase += dt*3;
+
+  /* 火焰 + 火门闸板（闸板上提为开） */
+  g.flame.f = st.flame; g.flame.ph += dt;
+  const openFrac = st.fire/MAX_NOTCH;
+  g.gate.set({ height:98*(1-openFrac), top:g.oy+391+98*openFrac });
+  g.gate.visible = openFrac < 0.999;
+
+  /* 气泡强度：蒸发速率越大越剧烈 */
+  const x = st.Ms/(st.Ms+st.Mw);
+  const A = widthAt(l)*PAN.depth;
+  const intensity = clamp(st.evap/(0.004*A) + (st.T>80?0.12:0), 0, 1);
+  g.bubbles.setScene(g.brine.points, g.isControl?0:intensity, dt, st.t);
+
+  /* 晶层：质量 → 归一化厚度 t0，锅底 f=1、液面处 f=0.4 */
+  const fProfile = i => {
+    const f = i/(pts.length-1);               // 0 左液面 → .5 锅底 → 1 右液面
+    return 1 - 0.6*Math.abs(f-0.5)*2;         // 两端 .4，中点 1
+  };
+  let intF = 0;
+  for (let i=0;i<pts.length-1;i++){
+    const ds = (cum[i+1]-cum[i])/S; // m
+    intF += ds*(fProfile(i)+fProfile(i+1))/2;
+  }
+  const t0 = st.Mc>0 ? st.Mc/(RHO_SALT*PAN.depth*intF) : 0;
+  g.t0 = t0;
+  const centroid = { x:(lp.L.x+lp.R.x)/2, y:(lp.y+innerCorners(g).BL.y)/2 };
+  const segs = [];
+  for (let i=0;i<pts.length-1;i++){
+    const p1=pts[i], p2=pts[i+1];
+    let nx=-(p2.y-p1.y), ny=(p2.x-p1.x);
+    const mx=(p1.x+p2.x)/2, my=(p1.y+p2.y)/2;
+    if ((centroid.x-mx)*nx+(centroid.y-my)*ny < 0){ nx=-nx; ny=-ny; }
+    const nl=Math.hypot(nx,ny)||1; nx/=nl; ny/=nl;
+    const t1=t0*fProfile(i), t2=t0*fProfile(i+1);
+    const d1=Math.max(0,t1)*VIS_T_SCALE, d2=Math.max(0,t2)*VIS_T_SCALE;
+    segs.push({ p1,p2, q1:{x:p1.x+nx*d1,y:p1.y+ny*d1}, q2:{x:p2.x+nx*d2,y:p2.y+ny*d2}, t1,t2 });
+  }
+  g.crystal.segs = segs;
+  g.crystal.dirty = true; g.brine.dirty = true; g.bubbles.dirty = true;
+
+  /* 阀门旋转（仅主锅） */
+  if (g.valveWheel && st.valve>0){
+    g.valveWheel.rotation += st.valve/MAX_NOTCH*120*dt;
+  }
+  canvas.requestRenderAll();
+  return { frac, l, x, V, intensity };
+}
+
+/* ================= 历史快照 ================= */
+function snapshot(st){
+  history.push({ t:st.t, T:st.T, Ms:st.Ms, Mw:st.Mw, Mc:st.Mc, flame:st.flame, fire:st.fire, valve:st.valve, evap:st.evap });
+  if (history.length > 6000) history.shift();
+}
+function interp(a,b,f){
+  const o={}; for (const k of ['t','T','Ms','Mw','Mc','flame','fire','valve','evap']) o[k]=a[k]+(b[k]-a[k])*f;
+  return o;
+}
+function stateAtIdx(idx){
+  const i = clamp(Math.floor(idx),0,history.length-1);
+  const a = history[i];
+  if (idx >= i || i === history.length-1) return Object.assign({},a);
+  return interp(a, history[i+1], idx-i);
+}
+
+/* ================= UI ================= */
+const $ = id=>document.getElementById(id);
+const fireSlider=$('fire'), valveSlider=$('valve'), tlSlider=$('tl');
+fireSlider.oninput = ()=>{ fireN=+fireSlider.value; $('fireVal').textContent=fireN+' 格'; };
+valveSlider.oninput = ()=>{ valveN=+valveSlider.value; $('valveVal').textContent=valveN+' 格'; };
+$('speed').onchange = e => speedMul = parseInt(e.target.value);
+$('btnPause').onclick = ()=>{ paused=!paused; $('btnPause').textContent=paused?'继续':'暂停'; };
+$('btnReset').onclick = ()=>{
+  live=freshState(); history=[]; snapAcc=0; replay=false; probeSeg=-1; probeMark.visible=false;
+  $('probe').style.display='none'; tlSlider.disabled=true; setBadge();
+};
+$('btnLive').onclick = ()=>{ replay=false; setBadge(); };
+tlSlider.oninput = ()=>{ if(history.length>1){ replay=true; replayIdx=+tlSlider.value; setBadge(); } };
+function setBadge(){
+  const b=$('modeBadge');
+  if (replay){ b.textContent='历史回放'; b.className='badge replay'; }
+  else { b.textContent='实时'; b.className='badge live'; }
+}
+
+function hms(t){
+  const h=Math.floor(t/3600), m=Math.floor(t%3600/60), s=Math.floor(t%60);
+  return [h,m,s].map(v=>String(v).padStart(2,'0')).join(':');
+}
+
+/* 测点拾取：点击主锅内壁湿润周长 */
+canvas.on('mouse:down', opt=>{
+  if (replay) return;
+  const p = canvas.getPointer(opt.e);
+  const pts = mainG.perim; if (!pts.length) return;
+  let best=1e9, bi=-1;
+  for (let i=0;i<pts.length;i++){
+    const d=Math.hypot(pts[i].x-p.x, pts[i].y-p.y);
+    if (d<best){best=d;bi=i;}
+  }
+  if (best > 16) { probeSeg=-1; probeMark.visible=false; $('probe').style.display='none'; canvas.requestRenderAll(); return; }
+  if (probeSeg===bi){ probeSeg=-1; probeMark.visible=false; $('probe').style.display='none'; }
+  else { probeSeg=bi; probeMark.set({ left:pts[bi].x, top:pts[bi].y, visible:true }); $('probe').style.display='block'; }
+  canvas.requestRenderAll();
+});
+
+/* ================= 主循环 ================= */
+let last = performance.now();
+function frame(now){
+  const realDt = Math.min(0.1, (now-last)/1000); last = now;
+  const simDt = realDt*speedMul;
+
+  if (!paused && !replay){
+    let remain = simDt;
+    while (remain > 0){
+      const d = Math.min(DT, remain);
+      live = step(live, fireN, valveN, d, false);
+      snapAcc += d;
+      if (snapAcc >= SNAP_DT){ snapshot(live); snapAcc=0; }
+      remain -= d;
+    }
+  }
+  const control = step(freshState(), 0, 0, simDt, true); // 对照锅：无火、封盖 → 状态恒定
+
+  const view = replay ? stateAtIdx(replayIdx) : live;
+  const info = renderStation(mainG, view, realDt);
+  renderStation(ctrlG, control, realDt);
+
+  /* 回放时滑块视觉同步 */
+  if (replay){
+    tlSlider.value = replayIdx;
+    fireSlider.value = Math.round(view.fire); valveSlider.value = Math.round(view.valve);
+    $('fireVal').textContent=Math.round(view.fire)+' 格';
+    $('valveVal').textContent=Math.round(view.valve)+' 格';
+  } else {
+    fireSlider.value=fireN; valveSlider.value=valveN;
+    if (history.length){ tlSlider.disabled=false; tlSlider.max=history.length-1; tlSlider.value=history.length-1; }
+  }
+
+  /* 读数 */
+  const xs = xsat(view.T), ratio = info.x/xs;
+  $('cT').innerHTML = fmt(view.T,1)+' <small>°C</small>';
+  $('cX').innerHTML = fmt(info.x*100,2)+' <small>%</small>';
+  $('cS').innerHTML = fmt(ratio*100,1)+' <small>%</small>'+(ratio>=1?' <small>过饱和</small>':'');
+  $('cH').innerHTML = fmt(mainG.t0*1000,2)+' <small>mm</small>';
+  $('cE').innerHTML = fmt(view.evap*1000,3)+' <small>g/s</small>';
+  $('cV').innerHTML = fmt(info.V*1000,1)+' <small>L</small><br><small style="font-weight:400">'+hms(view.t)+'</small>';
+  $('ctrlT').innerHTML=fmt(control.T,1)+' °C';
+  $('ctrlX').innerHTML=fmt(xsat(AMBIENT)*100,2)+' %（饱和边界，无蒸发故不析晶）';
+  $('ctrlH').innerHTML='0.00 mm';
+  $('tlTime').textContent = hms(view.t);
+
+  /* 测点面板 */
+  if (probeSeg>=0 && mainG.crystal.segs.length){
+    const seg = mainG.crystal.segs[clamp(probeSeg,0,mainG.crystal.segs.length-1)];
+    const onBottom = probeSeg>=10 && probeSeg<=22;
+    $('probeTitle').textContent = onBottom ? '锅底测点' : '锅壁测点';
+    $('probeH').textContent = fmt(((seg.t1+seg.t2)/2)*1000,3)+' mm';
+    $('probeX').textContent = fmt(info.x*100,2)+' %';
+    $('probeT').textContent = fmt(view.T,1)+' °C';
+  }
+  requestAnimationFrame(frame);
+}
+snapshot(live);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
