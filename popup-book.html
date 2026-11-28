@@ -1,0 +1,529 @@
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>立体书 · V折与拉条</title>
+<style>
+  :root{
+    --bg:#efe9db; --panel:#f8f3e7; --ink:#38312a; --ink-soft:#7a7060;
+    --line:#d8cfbc; --accent:#a8552f; --danger:#b8453a; --chip:#efe7d4;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#17150f; --panel:#221f18; --ink:#e8e0d0; --ink-soft:#9a9080;
+      --line:#3a352a; --accent:#d08a5f; --danger:#e06a5a; --chip:#2a2620;
+      color-scheme:dark;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#17150f; --panel:#221f18; --ink:#e8e0d0; --ink-soft:#9a9080;
+    --line:#3a352a; --accent:#d08a5f; --danger:#e06a5a; --chip:#2a2620;
+    color-scheme:dark;
+  }
+  html,body{height:100%;}
+  body{ background:var(--bg); color:var(--ink); font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; overflow:hidden; }
+  #top{
+    position:fixed; top:0; left:0; right:0; z-index:5;
+    padding:10px max(16px, env(safe-area-inset-left, 0px)) 8px max(16px, env(safe-area-inset-right, 0px));
+    display:flex; align-items:baseline; gap:14px; flex-wrap:wrap;
+    background:linear-gradient(var(--bg) 78%, transparent);
+    pointer-events:none;
+  }
+  #top > *{ pointer-events:auto; }
+  #top h1{ font-size:16px; margin:0; font-weight:650; letter-spacing:.5px; }
+  #tabs{ display:flex; gap:6px; }
+  #tabs button{
+    font:inherit; font-size:13px; color:var(--ink-soft); background:transparent;
+    border:1px solid var(--line); border-radius:999px; padding:3px 12px; cursor:pointer;
+  }
+  #tabs button.on{ color:var(--ink); background:var(--chip); border-color:var(--ink-soft); }
+  #note{ font-size:12px; color:var(--ink-soft); flex:1 1 260px; min-width:0; }
+  #hint{ font-size:12px; color:var(--ink-soft); white-space:nowrap; }
+  #stage{ position:fixed; inset:0; }
+  #stage canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+  #bottom{
+    position:fixed; left:0; right:0; bottom:0; z-index:5;
+    padding:8px max(16px, env(safe-area-inset-left, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-right, 0px));
+    background:linear-gradient(transparent, var(--bg) 30%);
+  }
+  #readout{ display:flex; justify-content:space-between; font-size:12px; color:var(--ink-soft); margin-bottom:2px; }
+  #readout b{ color:var(--ink); font-weight:600; font-variant-numeric:tabular-nums; }
+  #sliderRow{ display:flex; align-items:center; gap:10px; }
+  #sliderWrap{ position:relative; flex:1; height:28px; }
+  #ang{
+    width:100%; -webkit-appearance:none; appearance:none; background:transparent; margin:0; height:28px;
+  }
+  #ang::-webkit-slider-runnable-track{ height:3px; background:var(--line); border-radius:2px; }
+  #ang::-webkit-slider-thumb{
+    -webkit-appearance:none; width:16px; height:16px; border-radius:50%;
+    background:var(--ink); border:3px solid var(--bg); margin-top:-6.5px; cursor:ew-resize;
+  }
+  #ang::-moz-range-track{ height:3px; background:var(--line); border-radius:2px; }
+  #ang::-moz-range-thumb{ width:10px; height:10px; border-radius:50%; background:var(--ink); border:3px solid var(--bg); cursor:ew-resize; }
+  .tick{ position:absolute; top:2px; width:2px; height:10px; border-radius:1px; transform:translateX(-1px); pointer-events:auto; }
+  .tick.lock{ background:var(--accent); }
+  .tick.crit{ background:var(--danger); height:13px; top:0; }
+  .nudge{
+    font:inherit; font-size:12px; color:var(--ink-soft); background:transparent;
+    border:1px solid var(--line); border-radius:6px; padding:3px 8px; cursor:pointer; white-space:nowrap;
+  }
+  .nudge:hover{ color:var(--ink); border-color:var(--ink-soft); }
+  #ends{ display:flex; justify-content:space-between; font-size:11px; color:var(--ink-soft); margin-top:1px; }
+  #info{
+    position:fixed; z-index:6; left:max(16px, env(safe-area-inset-left, 0px)); bottom:118px;
+    background:var(--panel); border:1px solid var(--line); border-radius:10px;
+    padding:10px 14px; font-size:13px; min-width:210px; box-shadow:0 4px 18px rgba(0,0,0,.08);
+  }
+  #info h2{ font-size:14px; margin:0 0 6px; display:flex; align-items:center; gap:8px; }
+  #info .badge{ font-size:11px; font-weight:400; color:var(--ink-soft); border:1px solid var(--line); border-radius:999px; padding:1px 8px; }
+  #info .badge.warn{ color:var(--danger); border-color:var(--danger); }
+  #info .badge.lock{ color:var(--accent); border-color:var(--accent); }
+  #info table{ border-collapse:collapse; width:100%; }
+  #info td{ padding:1.5px 0; }
+  #info td:last-child{ text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
+  #info td:first-child{ color:var(--ink-soft); padding-right:14px; }
+  #foot{ font-size:11px; color:var(--ink-soft); margin-top:6px; text-align:center; }
+  @media (max-width:560px){
+    #hint{ display:none; }
+    #info{ bottom:132px; }
+  }
+</style>
+
+<div id="top">
+  <h1>立体书 · V折与拉条</h1>
+  <div id="tabs"></div>
+  <div id="note"></div>
+  <div id="hint">拖动滑块改变底板合拢角 · 点击一片景片,只看它的折角、形变与拉条</div>
+</div>
+<div id="stage"><canvas id="cv"></canvas></div>
+<div id="info" hidden></div>
+<div id="bottom">
+  <div id="readout">
+    <span>底板合拢角 <b id="rAlpha"></b> · 开合角 <b id="rTheta"></b></span>
+    <span id="rState"></span>
+  </div>
+  <div id="sliderRow">
+    <button class="nudge" data-d="-1">−1°</button>
+    <button class="nudge" data-d="-0.1">−0.1°</button>
+    <div id="sliderWrap">
+      <input id="ang" type="range" min="0" max="140" step="0.1" value="55">
+      <div id="ticks"></div>
+    </div>
+    <button class="nudge" data-d="0.1">+0.1°</button>
+    <button class="nudge" data-d="1">+1°</button>
+  </div>
+  <div id="ends"><span>← 摊开 180°</span><span>合拢 40° →</span></div>
+  <div id="foot">纸张简化为单层薄片,弯折只算折痕角、不模拟褶皱 · 每片姿态/拉条/形变都是合拢角的确定函数,来回拖动可精确复现</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/paper.js/0.12.17/paper-full.min.js"></script>
+<script>
+"use strict";
+/* ================= 几何:单层薄片 + V折截面 + 拉条 ================= */
+const D2R = Math.PI / 180;
+const W = 130;          // 底板半宽(书页,从书脊到外缘)
+const YD = 170;         // 底板进深(沿书脊)
+const TH_MIN = 40, TH_MAX = 180;   // 开合角范围
+const ATT = 0.6;        // 拉条在卡片上的附着高度(占片高比例)
+
+// 截面几何:书脊在原点,左右底板夹角 theta(开合角),gamma 为半合拢角
+function pose(L, theta){
+  const g = (180 - theta) / 2 * D2R;
+  const cg = Math.cos(g), sg = Math.sin(g);
+  const A = { x: -L.a * cg, z: L.a * sg };   // 左页胶点
+  const B = { x:  L.b * cg, z: L.b * sg };   // 右页胶点
+  const dx = B.x - A.x, dz = B.z - A.z;
+  const dAB = Math.hypot(dx, dz);
+  // V折脊点 P:圆(A,La) 与 圆(B,Lb) 的交点(取上方)
+  const d1 = (L.La*L.La - L.Lb*L.Lb + dAB*dAB) / (2*dAB);
+  const h = Math.sqrt(Math.max(0, L.La*L.La - d1*d1));
+  const ux = dx/dAB, uz = dz/dAB;
+  let nx = -uz, nz = ux;
+  if (nz < 0){ nx = -nx; nz = -nz; }
+  const P = { x: A.x + d1*ux + h*nx, z: A.z + d1*uz + h*nz };
+  // 卡片是右幅(B→P)的延长,过脊点继续伸出 H
+  let cx = P.x - B.x, cz = P.z - B.z;
+  const cl = Math.hypot(cx, cz); cx /= cl; cz /= cl;
+  const Q = { x: P.x + L.H*ATT*cx, z: P.z + L.H*ATT*cz };  // 拉条附着点
+  const vAx = A.x-P.x, vAz = A.z-P.z, vBx = B.x-P.x, vBz = B.z-P.z;
+  const cosk = Math.min(1, Math.max(-1, (vAx*vBx+vAz*vBz)/(L.La*L.Lb)));
+  const kappa = Math.acos(cosk)/D2R;             // 折角:脊处两幅夹角
+  const T = { x: -L.t*cg, z: L.t*sg };           // 拉条槽口(在左页)
+  const d = Math.hypot(Q.x-T.x, Q.z-T.z);        // 拉条在机构内的长度
+  const psi = Math.atan2(Math.abs(cx), Math.abs(cz))/D2R;  // 立片倾斜角(离竖直)
+  const S = { A,B,P,Q,T,cx,cz,dAB,d,kappa,delta:180-kappa,psi,gamma:g/D2R };
+  if (L.flip){ for (const k of ['A','B','P','Q','T']) S[k].x = -S[k].x; S.cx = -S.cx; }
+  return S;
+}
+// 临界开合角:|AB| = La+Lb,再摊开脊点就要压穿底板
+function thetaCrit(L){
+  const s = L.La + L.Lb, ap = L.a + L.b, am = Math.abs(L.a - L.b);
+  if (s >= ap) return Infinity;
+  const cos2 = (s*s - am*am)/(ap*ap - am*am);
+  return 180 - 2*Math.acos(Math.sqrt(Math.min(1,cos2)))/D2R;
+}
+const stripD = (L,t) => pose(L,t).d;
+function setStrip(L){
+  if (L.lockTheta){ L.Ls = stripD(L, L.lockTheta); }  // 拉条总长:正好在 lockTheta 处拉到极限
+  else { let m=0; for(let t=TH_MIN;t<=TH_MAX+.001;t+=.5) m=Math.max(m,stripD(L,t)); L.Ls = m+8; }
+  L.thetaCrit = thetaCrit(L);
+  L.thetaLock = L.lockTheta || Infinity;
+}
+
+/* ================= 剪影设计(卡片局部坐标 u∈[0,1], v=片高比例) ================= */
+const DESIGNS = {
+  mountains:{ top:[[0,.25],[.12,.72],[.24,.3],[.38,.9],[.52,.34],[.66,.68],[.8,.3],[.92,.58],[1,.26]], details:[] },
+  pines:{ top:[[0,.14],[.04,.14],[.08,.6],[.12,.14],[.17,.14],[.22,.8],[.27,.14],[.33,.14],[.37,.52],[.41,.14],[.5,.14],[.56,.95],[.62,.14],[.68,.14],[.73,.58],[.78,.14],[.85,.14],[.9,.68],[.95,.14],[1,.14]], details:[] },
+  pine:{ top:[[0,.12],[.1,.12],[.2,.52],[.3,.12],[.42,.12],[.55,.9],[.68,.12],[.8,.12],[.9,.38],[1,.12]], details:[] },
+  house:{ top:[[0,.34],[.2,.34],[.2,.55],[.5,.86],[.8,.55],[.8,.34],[1,.34]],
+          details:[[[.42,0],[.42,.3],[.58,.3],[.58,0]], [[.1,.42],[.1,.5],[.2,.5],[.2,.42]]] },
+  tower:{ top:[[0,.55],[.12,.55],[.12,.68],[.2,.68],[.2,.55],[.36,.55],[.36,.8],[.44,.8],[.5,.97],[.56,.8],[.64,.8],[.64,.55],[.8,.55],[.8,.68],[.88,.68],[.88,.55],[1,.55]],
+          details:[[[.47,.58],[.47,.68]], [[.53,.58],[.53,.68]]] },
+  wall:{ top:[[0,.5],[.08,.5],[.08,.72],[.18,.72],[.18,.5],[.3,.5],[.3,.72],[.4,.72],[.4,.5],[.52,.5],[.52,.72],[.62,.72],[.62,.5],[.74,.5],[.74,.72],[.84,.72],[.84,.5],[1,.5]],
+         details:[[[0,.25],[1,.25]]] },
+  gate:{ top:[[0,.42],[.08,.42],[.08,.5],[.38,.5],[.5,.62],[.62,.5],[.92,.5],[.92,.42],[1,.42]],
+         details:[[[.2,.42],[.2,0]], [[.8,.42],[.8,0]], [[.12,.28],[.88,.28]]] },
+};
+
+/* ================= 三页预置 ================= */
+const TINTS = { blue:'#6d80a0', green:'#4f8a63', tan:'#b08350', purple:'#8a7ab8', gray:'#7d8a8f', rust:'#a8665e', red:'#b8453a' };
+const pages = [
+  { name:'一 · 山谷', alpha:55,
+    note:'三片景片:松林的拉条在合拢角 75° 处拉到极限,再合就卡住不起翘',
+    layers:[
+      { name:'远山', a:55,b:55,La:63,Lb:63,H:26,t:30, y0:118,y1:162, design:'mountains', tint:TINTS.blue },
+      { name:'松林', a:48,b:52,La:56,Lb:60,H:34,t:26, y0:70,y1:112, design:'pines', tint:TINTS.green, flip:true, lockTheta:105 },
+      { name:'小屋', a:42,b:46,La:50,Lb:54,H:30,t:24, y0:20,y1:60, design:'house', tint:TINTS.tan },
+    ]},
+  { name:'二 · 城堡', alpha:52,
+    note:'塔楼的拉条限位来得更早(合拢角 60°),对照山谷看同一种机构的不同参数',
+    layers:[
+      { name:'塔楼', a:58,b:58,La:66,Lb:66,H:44,t:32, y0:112,y1:158, design:'tower', tint:TINTS.purple, lockTheta:120 },
+      { name:'城墙', a:50,b:54,La:58,Lb:62,H:24,t:28, y0:64,y1:106, design:'wall', tint:TINTS.gray, flip:true },
+      { name:'拱门', a:44,b:44,La:52,Lb:52,H:30,t:24, y0:18,y1:56, design:'gate', tint:TINTS.rust },
+    ]},
+  { name:'三 · 临界之门', alpha:0, /* 初始化时设为临界值 */
+    note:'中间那扇门:折角正好停在压穿边界上。往「摊开」再推一点,折痕压穿底板;往「合拢」回一点,还立得住',
+    layers:[
+      { name:'背景山', a:52,b:56,La:60,Lb:64,H:24,t:28, y0:108,y1:152, design:'mountains', tint:TINTS.blue },
+      { name:'临界之门', a:50,b:50,La:48.5,Lb:48.5,H:34,t:26, y0:56,y1:102, design:'gate', tint:TINTS.red },
+      { name:'前景松', a:40,b:44,La:48,Lb:52,H:26,t:22, y0:14,y1:50, design:'pine', tint:TINTS.green, flip:true },
+    ]},
+];
+for (const pg of pages) pg.layers.forEach(setStrip);
+pages[2].alpha = 180 - pages[2].layers[1].thetaCrit;   // 门正好停在临界
+
+/* ================= 主题调色板 ================= */
+function dark(){
+  const t = document.documentElement.dataset.theme;
+  if (t) return t === 'dark';
+  return matchMedia('(prefers-color-scheme: dark)').matches;
+}
+function pal(){
+  return dark()
+    ? { bg:'#17150f', ink:'#e8e0d0', soft:'#9a9080', page:'#262219', spine:'#5a5245' }
+    : { bg:'#efe9db', ink:'#38312a', soft:'#7a7060', page:'#fbf7ee', spine:'#b0a48c' };
+}
+
+/* ================= Paper.js 渲染 ================= */
+paper.setup(document.getElementById('cv'));
+const tool = new paper.Tool();
+const state = { page:0, sel:null };
+let OX=0, OY=0, SC=1;
+
+function fit(){
+  const cv = paper.view.element;
+  const w = cv.clientWidth || innerWidth, h = cv.clientHeight || innerHeight;
+  paper.view.viewSize = new paper.Size(w, h);
+  try { if ('pixelRatio' in paper.view) paper.view.pixelRatio = devicePixelRatio || 1; } catch(e){}
+  SC = Math.min((w-48)/300, (h-196)/210);
+  OX = w/2; OY = h - 112;
+  draw();
+}
+const P3 = (x,y,z) => new paper.Point(OX + x*SC, OY + (-z - 0.40*y)*SC);
+
+function quad(pts, style){
+  const p = new paper.Path({ segments:pts, closed:true });
+  p.set(style); return p;
+}
+function line(p1, p2, style){
+  const p = new paper.Path({ segments:[p1,p2] });
+  p.set(style); return p;
+}
+
+// 折痕形变:卡片根部向胶点一侧卷曲,卷曲量随 delta 增长
+function bendOffset(L, Sf, v){
+  const bendDeg = Math.min(Math.max(0, Sf.delta - 48) * 0.55, 32);
+  const sign = L.flip ? -1 : 1, r = L.H * 0.5;
+  const n = 12, dv = v / n;
+  let ox = 0, oz = 0;
+  for (let i=0;i<n;i++){
+    const vv = (i+0.5)*dv;
+    const phi = sign * bendDeg * D2R * Math.exp(-vv/r);
+    const c = Math.cos(phi), s = Math.sin(phi);
+    ox += (Sf.cx*c - Sf.cz*s) * dv;
+    oz += (Sf.cx*s + Sf.cz*c) * dv;
+  }
+  return { ox, oz };
+}
+
+function drawBase(theta, C){
+  const g = (180-theta)/2*D2R, cg = Math.cos(g), sg = Math.sin(g);
+  const st = { fillColor:C.page, strokeColor:C.ink, strokeWidth:1.3, strokeJoin:'round' };
+  quad([P3(0,0,0), P3(-W*cg,0,W*sg), P3(-W*cg,YD,W*sg), P3(0,YD,0)], st);
+  quad([P3(0,0,0), P3( W*cg,0,W*sg), P3( W*cg,YD,W*sg), P3(0,YD,0)], st);
+  const sp = line(P3(0,0,0), P3(0,YD,0), { strokeColor:C.spine, strokeWidth:1 });
+  sp.dashArray = [3,3];
+}
+
+function drawLayer(L, theta, C){
+  const te = Math.min(Math.max(theta, L.thetaLock), L.thetaCrit);  // 有效开合角:拉条与压穿共同钳制
+  const locked  = theta < L.thetaLock - 1e-9;
+  const punched = theta > L.thetaCrit + 1e-9;
+  const Sc = pose(L, theta);   // 底板上的点(胶点、槽口)跟随当前底板
+  const Sf = pose(L, te);      // 立片姿态:被拉条/临界冻结在 te
+  const y0=L.y0, y1=L.y1, ym=(y0+y1)/2;
+  const tint = new paper.Color(L.tint);
+  const sel = state.sel === L;
+  const dim = state.sel && !sel;
+
+  // —— 两片支撑幅(V折的两臂) ——
+  const webStyle = { strokeColor:tint, strokeWidth:.8, opacity: dim? .25 : .8 };
+  const webFill = new paper.Color(tint); webFill.alpha = .07;
+  for (const [G] of [[Sc.A],[Sc.B]]){
+    const q = quad([P3(G.x,y0,G.z), P3(G.x,y1,G.z), P3(Sf.P.x,y1,Sf.P.z), P3(Sf.P.x,y0,Sf.P.z)],
+      Object.assign({ fillColor:webFill }, webStyle));
+    q.data.layer = L;
+    for (const f of [.34,.67]){   // 幅面折痕等高线
+      const x = G.x + (Sf.P.x-G.x)*f, z = G.z + (Sf.P.z-G.z)*f;
+      const c = line(P3(x,y0,z), P3(x,y1,z), webStyle); c.data.layer = L;
+    }
+  }
+  // —— 胶线 ——
+  for (const G of [Sc.A, Sc.B]){
+    const gl = line(P3(G.x,y0,G.z), P3(G.x,y1,G.z),
+      { strokeColor:C.ink, strokeWidth:2.2, opacity: dim? .25 : .9 });
+    gl.data.layer = L;
+  }
+  // —— 脊部折痕 ——
+  const ridge = line(P3(Sf.P.x,y0,Sf.P.z), P3(Sf.P.x,y1,Sf.P.z),
+    { strokeColor: punched ? palDanger() : tint, strokeWidth: sel?2:1.2, opacity: dim? .3 : 1 });
+  ridge.dashArray = [5,3]; ridge.data.layer = L;
+
+  // —— 卡片(剪影,带折痕形变) ——
+  const cp = (u,v) => { const o = bendOffset(L,Sf,v); return P3(Sf.P.x+o.ox, y0+(y1-y0)*u, Sf.P.z+o.oz); };
+  const dz = DESIGNS[L.design];
+  const cardFill = new paper.Color(tint); cardFill.alpha = sel? .22 : .13;
+  const card = new paper.Path({ closed:true, fillColor:cardFill,
+    strokeColor:tint, strokeWidth: sel?2.2:1.5, strokeJoin:'round', opacity: dim? .3 : 1 });
+  card.moveTo(cp(0,0));
+  for (const [u,vf] of dz.top) card.lineTo(cp(u, vf*L.H));
+  card.lineTo(cp(1,0));
+  card.data.layer = L;
+  for (const det of dz.details){
+    const dp = new paper.Path({ strokeColor:tint, strokeWidth:.9, opacity: dim? .3 : .85 });
+    det.forEach(([u,vf],i)=> i? dp.lineTo(cp(u,vf*L.H)) : dp.moveTo(cp(u,vf*L.H)));
+    dp.data.layer = L;
+  }
+
+  // —— 拉条:附着点 Q → 槽口 T → 底板下伸出 ——
+  const g = (180-theta)/2*D2R, cgs = Math.cos(g), sgs = Math.sin(g);
+  const pdx = L.flip ? cgs : -cgs, pdz = sgs;              // 槽口所在页的外向
+  const exx = L.flip ? sgs : -sgs, exz = -cgs;             // 页背(伸出方向)
+  const e = Math.max(0, L.Ls - Math.hypot(Sf.Q.x-Sc.T.x, Sf.Q.z-Sc.T.z));
+  const stripCol = locked ? palAccent() : tint;
+  const st1 = line(P3(Sf.Q.x,ym,Sf.Q.z), P3(Sc.T.x,ym,Sc.T.z),
+    { strokeColor:stripCol, strokeWidth: locked?2.4:1.2, opacity: dim? .25 : .95 });
+  st1.data.layer = L;
+  // 槽口
+  const slotPts = [];
+  for (const [sx,sy] of [[-1,-1],[1,-1],[1,1],[-1,1]])
+    slotPts.push(P3(Sc.T.x + sx*2.2*pdx, ym + sy*4.5, Sc.T.z + sx*2.2*pdz));
+  quad(slotPts, { fillColor:C.ink, opacity: dim? .25 : 1 }).data.layer = L;
+  // 伸出段(太长时用断裂符号截短)
+  const dv = Math.min(e, 40);
+  const ext = new paper.Path({ strokeColor:stripCol, strokeWidth:1.1, opacity: dim? .2 : .8 });
+  ext.dashArray = [3,2.5];
+  ext.moveTo(P3(Sc.T.x,ym,Sc.T.z));
+  if (e > 40){
+    ext.lineTo(P3(Sc.T.x+26*exx, ym, Sc.T.z+26*exz));
+    ext.moveTo(P3(Sc.T.x+34*exx, ym, Sc.T.z+34*exz));
+    for (const dd of [28,31.5]){
+      const s1 = line(P3(Sc.T.x+dd*exx-3*exz, ym, Sc.T.z+dd*exz+3*exx),
+                      P3(Sc.T.x+(dd+2)*exx+3*exz, ym, Sc.T.z+(dd+2)*exz-3*exx),
+                      { strokeColor:stripCol, strokeWidth:1, opacity: dim? .2 : .8 });
+      s1.data.layer = L;
+    }
+  }
+  ext.lineTo(P3(Sc.T.x+dv*exx, ym, Sc.T.z+dv*exz));
+  ext.data.layer = L;
+  const tab = new paper.Path.Circle({ center:P3(Sc.T.x+dv*exx, ym, Sc.T.z+dv*exz), radius:3.2,
+    fillColor:stripCol, opacity: dim? .25 : 1 });
+  tab.data.layer = L;
+  if (locked){  // 卡住标记:槽口处的小楔块
+    const wedge = new paper.Path.RegularPolygon({ center:P3(Sc.T.x,ym,Sc.T.z), sides:3, radius:5,
+      fillColor:palAccent() });
+    wedge.rotate(180);
+  }
+  if (punched){ // 压穿标记:脊点向下穿出底板的红色虚线叉
+    const p0 = P3(Sf.P.x, ym, Sf.P.z), p1 = P3(Sf.P.x, ym, Sf.P.z-11);
+    const pd = line(p0, p1, { strokeColor:palDanger(), strokeWidth:1.4 });
+    pd.dashArray = [3,2];
+    line(p1.add(-4,-4), p1.add(4,4), { strokeColor:palDanger(), strokeWidth:1.6 });
+    line(p1.add(-4,4), p1.add(4,-4), { strokeColor:palDanger(), strokeWidth:1.6 });
+  }
+  L._sf = Sf; L._sc = Sc; L._e = e; L._locked = locked; L._punched = punched; L._te = te;
+}
+
+/* —— 选中片的尺寸标注 —— */
+function label(txt, at, C){
+  const t = new paper.PointText({ point:at, content:txt, fillColor:C.ink,
+    fontSize:11.5, fontFamily:'system-ui, sans-serif', justification:'left' });
+  const bgc = new paper.Color(dark() ? '#221f18' : '#f8f3e7'); bgc.alpha = .92;
+  const bg = new paper.Path.Rectangle({ rectangle:t.bounds.expand(5,3.5),
+    fillColor:bgc, radius:3 });
+  bg.insertBelow(t);
+  return t;
+}
+function drawAnnot(L, C){
+  const Sf = L._sf, e = L._e, ym = (L.y0+L.y1)/2;
+  const pP = P3(Sf.P.x, ym, Sf.P.z);
+  const pA = P3(L._sc.A.x, ym, L._sc.A.z), pB = P3(L._sc.B.x, ym, L._sc.B.z);
+  // 折角 κ 的角弧
+  const vA = pA.subtract(pP), vB = pB.subtract(pP);
+  const a1 = Math.atan2(vA.y, vA.x), a2 = Math.atan2(vB.y, vB.x);
+  const bis = vA.normalize().add(vB.normalize());
+  const aB = Math.atan2(bis.y, bis.x);
+  const wrap = a => ((a % (2*Math.PI)) + 2*Math.PI) % (2*Math.PI);
+  const rB = wrap(aB-a1), r2 = wrap(a2-a1);
+  const dir = rB < r2 ? 1 : -1, sweep = dir>0 ? r2 : r2-2*Math.PI;
+  const arc = new paper.Path({ strokeColor:C.ink, strokeWidth:1 });
+  for (let i=0;i<=18;i++){
+    const a = a1 + sweep*i/18, r = 15;
+    const pt = pP.add(new paper.Point(Math.cos(a)*r, Math.sin(a)*r));
+    i ? arc.lineTo(pt) : arc.moveTo(pt);
+  }
+  label('折角 κ ' + Sf.kappa.toFixed(1) + '°',
+        pP.add(bis.normalize().multiply(34)).add([-30,-4]), C);
+  // 形变 δ:标在卷曲的卡片根部
+  const o = bendOffset(L, Sf, L.H*0.3);
+  label('形变 δ ' + Sf.delta.toFixed(1) + '°',
+        P3(Sf.P.x+o.ox, ym, Sf.P.z+o.oz).add([10,-16]), C);
+  // 倾斜 ψ:标在卡片顶
+  label('倾斜 ψ ' + Sf.psi.toFixed(1) + '°',
+        P3(Sf.P.x + Sf.cx*L.H, ym, Sf.P.z + Sf.cz*L.H).add([8,-8]), C);
+  // 拉条伸出 e
+  const g = (180 - state._theta)/2*D2R;
+  const exx = L.flip ? Math.sin(g) : -Math.sin(g), exz = -Math.cos(g);
+  const dv = Math.min(e, 40);
+  label('拉条 ' + e.toFixed(1) + ' / ' + L.Ls.toFixed(1),
+        P3(L._sc.T.x+dv*exx, ym, L._sc.T.z+dv*exz).add([8,14]), C);
+}
+function palAccent(){ return dark() ? '#d08a5f' : '#a8552f'; }
+function palDanger(){ return dark() ? '#e06a5a' : '#b8453a'; }
+
+/* ================= 绘制主循环 ================= */
+function draw(){
+  const C = pal();
+  paper.project.clear();
+  new paper.Layer();
+  const pg = pages[state.page];
+  const theta = 180 - pg.alpha;
+  state._theta = theta;
+  drawBase(theta, C);
+  [...pg.layers].sort((p,q)=>q.y0-p.y0).forEach(L => drawLayer(L, theta, C));
+  if (state.sel) drawAnnot(state.sel, C);
+  syncUI();
+}
+
+/* ================= UI ================= */
+const $ = s => document.querySelector(s);
+const info = $('#info'), ang = $('#ang');
+
+function syncUI(){
+  const pg = pages[state.page];
+  $('#rAlpha').textContent = pg.alpha.toFixed(1) + '°';
+  $('#rTheta').textContent = (180-pg.alpha).toFixed(1) + '°';
+  $('#note').textContent = pg.note;
+  if (Math.abs(+ang.value - pg.alpha) > 1e-6) ang.value = pg.alpha;
+  const L = state.sel;
+  if (!L){ info.hidden = true; $('#rState').textContent=''; return; }
+  const Sf = L._sf;
+  const st = L._punched ? ['折痕压穿底板','warn'] : L._locked ? ['拉条到极限 · 卡住','lock'] : ['正常',''];
+  $('#rState').textContent = L.name + ':' + st[0];
+  info.hidden = false;
+  info.innerHTML =
+    '<h2>' + L.name + '<span class="badge ' + st[1] + '">' + st[0] + '</span></h2>' +
+    '<table>' +
+    '<tr><td>折角 κ</td><td>' + Sf.kappa.toFixed(1) + '°</td></tr>' +
+    '<tr><td>立片倾斜 ψ</td><td>' + Sf.psi.toFixed(1) + '°</td></tr>' +
+    '<tr><td>折痕形变 δ</td><td>' + Sf.delta.toFixed(1) + '°</td></tr>' +
+    '<tr><td>拉条伸出</td><td>' + L._e.toFixed(1) + '</td></tr>' +
+    '<tr><td>拉条总长</td><td>' + L.Ls.toFixed(1) + '</td></tr>' +
+    '</table>';
+}
+
+function buildTicks(){
+  const box = $('#ticks'); box.innerHTML = '';
+  for (const L of pages[state.page].layers){
+    if (L.thetaLock < 180){
+      const a = 180 - L.thetaLock;
+      const d = document.createElement('div');
+      d.className = 'tick lock'; d.style.left = (a/140*100) + '%';
+      d.title = L.name + ' 拉条极限:合拢角 ' + a.toFixed(1) + '°';
+      box.appendChild(d);
+    }
+    if (L.thetaCrit < 180){
+      const a = 180 - L.thetaCrit;
+      const d = document.createElement('div');
+      d.className = 'tick crit'; d.style.left = (a/140*100) + '%';
+      d.title = L.name + ' 压穿临界:合拢角 ' + a.toFixed(2) + '°';
+      box.appendChild(d);
+    }
+  }
+}
+
+function setAlpha(a){
+  const pg = pages[state.page];
+  pg.alpha = Math.min(140, Math.max(0, a));
+  draw();
+}
+
+// 页签
+pages.forEach((pg,i)=>{
+  const b = document.createElement('button');
+  b.textContent = pg.name;
+  b.onclick = ()=>{
+    state.page = i; state.sel = null;
+    document.querySelectorAll('#tabs button').forEach((x,j)=>x.classList.toggle('on', j===i));
+    buildTicks(); draw();
+  };
+  $('#tabs').appendChild(b);
+});
+document.querySelectorAll('#tabs button')[0].classList.add('on');
+
+ang.addEventListener('input', ()=> setAlpha(+ang.value));
+document.querySelectorAll('.nudge').forEach(b =>
+  b.addEventListener('click', ()=> setAlpha(pages[state.page].alpha + parseFloat(b.dataset.d))));
+addEventListener('keydown', e=>{
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const d = (e.shiftKey ? 1 : 0.1) * (e.key === 'ArrowRight' ? 1 : -1);
+  setAlpha(pages[state.page].alpha + d);
+  e.preventDefault();
+});
+
+// 点选景片:只显示它的数据
+tool.onMouseDown = e=>{
+  const hit = paper.project.hitTest(e.point, { fill:true, stroke:true, segments:true, tolerance:6 });
+  const L = hit && hit.item.data.layer;
+  state.sel = (L && L !== state.sel) ? L : null;
+  draw();
+};
+tool.onMouseMove = e=>{
+  const hit = paper.project.hitTest(e.point, { fill:true, stroke:true, tolerance:6 });
+  paper.view.element.style.cursor = hit && hit.item.data.layer ? 'pointer' : 'default';
+};
+
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+new MutationObserver(draw).observe(document.documentElement, { attributes:true, attributeFilter:['data-theme'] });
+addEventListener('resize', fit);
+buildTicks();
+fit();
+</script>
