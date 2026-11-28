@@ -1,0 +1,487 @@
+<title>推币机出奖分拣线</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{
+  --bg:#0e131a; --panel:#151d28; --panel2:#1b2531; --fg:#dbe4ee; --muted:#8fa1b5;
+  --accent:#4f9cf9; --gold:#f2c14e; --danger:#e5534b; --warn:#e8a13c; --line:#2a3644;
+  --stage:#0f1722;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light){ :root:not([data-theme="dark"]){
+  --bg:#f1f4f8; --panel:#ffffff; --panel2:#e9eef4; --fg:#1c2733; --muted:#5b6b7c;
+  --accent:#2470d8; --gold:#a97e10; --danger:#c93a32; --warn:#b97a17; --line:#d4dde6;
+  color-scheme:light; } }
+:root[data-theme="light"]{
+  --bg:#f1f4f8; --panel:#ffffff; --panel2:#e9eef4; --fg:#1c2733; --muted:#5b6b7c;
+  --accent:#2470d8; --gold:#a97e10; --danger:#c93a32; --warn:#b97a17; --line:#d4dde6;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+body{
+  background:var(--bg); color:var(--fg);
+  font:14px/1.55 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));
+  padding-right:max(16px, env(safe-area-inset-right, 0px));
+  max-width:1240px; margin:0 auto;
+}
+h1{font-size:20px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 14px;font-size:13px}
+main{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:980px){ main{grid-template-columns:minmax(0,1fr) 300px} }
+#stageWrap{
+  position:relative;width:100%;aspect-ratio:3/2;background:var(--stage);
+  border:1px solid var(--line);border-radius:12px;overflow:hidden;
+}
+#konva{position:absolute;inset:0}
+.transport{
+  display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;
+  background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;
+}
+button{
+  background:var(--panel2);color:var(--fg);border:1px solid var(--line);
+  border-radius:8px;padding:7px 12px;font:inherit;cursor:pointer;user-select:none;
+}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.shake{
+  width:100%;font-size:17px;font-weight:700;letter-spacing:6px;padding:12px;
+  background:var(--danger);border-color:var(--danger);color:#fff;border-radius:10px;
+}
+button.shake:active{transform:translateY(1px)}
+#timeline{flex:1;min-width:140px;accent-color:var(--accent)}
+.framenum{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{
+  background:var(--panel);border:1px solid var(--line);border-radius:999px;
+  padding:4px 12px;font-size:13px;color:var(--muted);
+}
+.chip b{color:var(--fg)}
+.chip.jam b{color:var(--danger)}
+.chip.note{color:var(--warn);border-color:var(--warn)}
+.panel{
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;
+  padding:14px;display:flex;flex-direction:column;gap:12px;align-self:start;
+}
+.panel h2{font-size:15px;margin:0}
+.panel label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.panel label output{color:var(--fg);font-weight:600;font-variant-numeric:tabular-nums}
+.panel input[type=range]{width:100%;accent-color:var(--accent)}
+.panel .chk{flex-direction:row;align-items:center;gap:8px;color:var(--fg)}
+.legend{border-top:1px solid var(--line);padding-top:10px}
+.legend h3{font-size:13px;margin:0 0 6px}
+.legend p{margin:0;font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%}
+.dot.gold{background:#f2c14e}.dot.amber{background:#e8a13c}.dot.red{background:#e5534b}
+details{border-top:1px solid var(--line);padding-top:10px;font-size:13px}
+summary{cursor:pointer;color:var(--accent);font-weight:600}
+details ul{margin:8px 0 0;padding-left:18px;color:var(--muted)}
+details li{margin-bottom:6px}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/konva/9.3.3/konva.min.js"></script>
+
+<header>
+  <h1>推币机出奖分拣线</h1>
+  <p class="sub">Konva 确定性物理模拟 · 投币 → 斜坡 → 分叉 → 窄口 → 推板 → 落奖口 · 时间轴可回拖、逐帧还原</p>
+</header>
+<main>
+  <section>
+    <div id="stageWrap"><div id="konva"></div></div>
+    <div class="transport">
+      <button id="btnPlay" class="primary">▶ 播放</button>
+      <button id="btnBack" title="上一帧">◀ 帧</button>
+      <button id="btnFwd" title="下一帧">帧 ▶</button>
+      <button id="btnReset">重置</button>
+      <button id="btnPreset">载入预置布局</button>
+      <input id="timeline" type="range" min="0" max="0" value="0" step="1">
+      <span id="frameLab" class="framenum"></span>
+    </div>
+    <div class="chips">
+      <span class="chip">落奖 <b id="stDrop">0</b></span>
+      <span class="chip">在轨 <b id="stLive">0</b></span>
+      <span class="chip">丢失 <b id="stLost">0</b></span>
+      <span class="chip" id="chipJam">状态 <b id="stJam">通畅</b></span>
+      <span class="chip note" id="fullNote" hidden>时间轴记录已满(3分钟),请重置</span>
+    </div>
+  </section>
+  <aside class="panel">
+    <h2>机器控制</h2>
+    <button id="btnShake" class="shake">摆 机</button>
+    <label>晃动幅度 <output id="ampVal">50</output> / 100
+      <input id="amp" type="range" min="5" max="100" value="50">
+    </label>
+    <label>推板行程 <output id="strokeVal">150</output> px
+      <input id="stroke" type="range" min="40" max="260" value="150">
+    </label>
+    <label>投币间隔 <output id="intVal">1.6</output> s(越小堆叠密度越高)
+      <input id="interval" type="range" min="0.5" max="4" step="0.1" value="1.6">
+    </label>
+    <label class="chk"><input id="spawning" type="checkbox" checked> 持续投币</label>
+    <div class="legend">
+      <h3>图例</h3>
+      <p><i class="dot gold"></i>正常 <i class="dot amber"></i>排队/减速 <i class="dot red"></i>卡滞(顶住)</p>
+    </div>
+    <details>
+      <summary>怎么玩 / 原理</summary>
+      <ul>
+        <li>币从顶部投币口进入,沿斜坡下行;在分叉处按自身速度分道——快的冲上支(窄),慢的落入下支(宽)。</li>
+        <li>窄口一次只容一枚币通过;两枚同时到达会互相顶住,形成卡币(红色)。堆叠密度越高,同时到达越多,卡币越频繁。</li>
+        <li>卡币时点「摆机」:整条币道轻微晃动,卡住的币按晃动幅度重新找缝落下;幅度太大,推板前积压的币也会被震落。</li>
+        <li>推板行程短,币在落奖口前积压;行程长,一次推下多枚。</li>
+        <li>预置布局:窄口正好卡住一枚,后面跟来两枚——摆机或调行程,看它们依次通过并落奖。</li>
+        <li>拖动时间轴回到任意一帧;在回看点操作(摆机/调参),会从该帧截断并重新推演。</li>
+      </ul>
+    </details>
+  </aside>
+</main>
+
+<script>
+(function(){
+'use strict';
+/* ================= 常量与几何 ================= */
+const LW=960, LH=640, R=11, DT=1/60, SUB=3, G=1400;
+const MU_W=0.15, MU_PEG=1.6, MU_C=0.1;
+const MAXF=10800;            // 3 分钟 @60fps
+const REST_X=700;            // 推板面静止位置
+const WALLS=[
+  [95,8,95,64],[148,8,148,64],          // 投币口
+  [40,96,404,196],[158,78,404,146],     // 斜坡1 地板/顶棚
+  [420,208,436,196],[420,208,436,244],  // 分叉楔
+  [436,196,648,212],[436,150,648,166],  // 上支(窄)
+  [436,244,648,262],[436,296,648,320],  // 下支(宽)
+  [648,320,770,384],[648,262,770,336],  // 汇合段
+  [770,384,770,470],[800,384,800,470],  // 窄口竖槽
+  [814,370,800,384],                    // 槽口右挡
+  [700,500,880,500],                    // 推板平台
+  [28,0,28,640],[928,0,928,640],[0,2,960,2], // 外框
+  [845,560,845,640],[845,640,928,640],  // 落奖仓
+];
+const PEG={x:772,y:400,r:4};            // 窄口内的凸点:单币可楔停其上
+const JAM_ZONE={x0:745,x1:825,y0:355,y1:485};
+
+/* ================= 状态 ================= */
+let coins=[], nextId=1;
+let pusher={x:REST_X,phase:'rest',t:0}, pv=0;
+let shake={t:99,amp:0};
+let spawnT=0, spawnInterval=1.6, spawning=true, stroke=150;
+let dropped=0, lost=0;
+let rngState=20261129|0;
+let frames=[], idx=0, playing=false, full=false;
+
+function rand(){ // mulberry32,确定性
+  rngState|=0; rngState=rngState+0x6D2B79F5|0;
+  let t=Math.imul(rngState^rngState>>>15,1|rngState);
+  t=t+Math.imul(t^t>>>7,61|t)^t;
+  return((t^t>>>14)>>>0)/4294967296;
+}
+const r1=v=>Math.round(v*10)/10, r2=v=>Math.round(v*100)/100, r3=v=>Math.round(v*1000)/1000;
+
+/* ================= 物理 ================= */
+function updatePusher(){
+  pv=0;
+  switch(pusher.phase){
+    case 'rest': pusher.t+=DT; if(pusher.t>0.5){pusher.phase='extend';pusher.t=0;} break;
+    case 'extend': pv=170; pusher.x+=pv*DT;
+      if(pusher.x>=REST_X+stroke){pusher.x=REST_X+stroke;pusher.phase='hold';pusher.t=0;pv=0;} break;
+    case 'hold': pusher.t+=DT; if(pusher.t>0.25){pusher.phase='retract';pusher.t=0;} break;
+    case 'retract': pv=-260; pusher.x+=pv*DT;
+      if(pusher.x<=REST_X){pusher.x=REST_X;pusher.phase='rest';pusher.t=0;pv=0;} break;
+  }
+}
+function collideWall(c,w,mu){
+  const dx=w[2]-w[0], dy=w[3]-w[1], len2=dx*dx+dy*dy;
+  let t=((c.x-w[0])*dx+(c.y-w[1])*dy)/len2;
+  t=t<0?0:t>1?1:t;
+  const px=w[0]+t*dx, py=w[1]+t*dy;
+  let nx=c.x-px, ny=c.y-py;
+  const d=Math.hypot(nx,ny);
+  if(d>=R||d<1e-9) return;
+  nx/=d; ny/=d;
+  c.x=px+nx*R; c.y=py+ny*R;
+  const vn=c.vx*nx+c.vy*ny;
+  if(vn<0){
+    const e=vn<-40?0.12:0;
+    const jn=-(1+e)*vn;
+    c.vx+=jn*nx; c.vy+=jn*ny;
+    const tx=-ny, ty=nx, vt=c.vx*tx+c.vy*ty;
+    const fj=Math.max(-mu*jn,Math.min(mu*jn,-vt));
+    c.vx+=fj*tx; c.vy+=fj*ty;
+  }
+}
+function collidePeg(c){
+  let nx=c.x-PEG.x, ny=c.y-PEG.y;
+  const min=R+PEG.r, d=Math.hypot(nx,ny);
+  if(d>=min||d<1e-9) return;
+  nx/=d; ny/=d;
+  c.x=PEG.x+nx*min; c.y=PEG.y+ny*min;
+  const vn=c.vx*nx+c.vy*ny;
+  if(vn<0){
+    const jn=-vn; // 凸点无弹性
+    c.vx+=jn*nx; c.vy+=jn*ny;
+    const tx=-ny, ty=nx, vt=c.vx*tx+c.vy*ty;
+    const fj=Math.max(-MU_PEG*jn,Math.min(MU_PEG*jn,-vt)); // 高摩擦,可楔停
+    c.vx+=fj*tx; c.vy+=fj*ty;
+  }
+}
+function collidePusher(c){
+  if(c.y<442-R||c.y>498+R) return;
+  const d=c.x-pusher.x;
+  if(Math.abs(d)>=R) return;
+  const nx=d>=0?1:-1;
+  c.x=pusher.x+nx*R;
+  const rvn=(c.vx-pv)*nx;
+  if(rvn<0) c.vx-=1.2*rvn*nx;
+}
+function collideCoins(){
+  for(let i=0;i<coins.length;i++)for(let j=i+1;j<coins.length;j++){
+    const a=coins[i], b=coins[j];
+    let dx=b.x-a.x, dy=b.y-a.y;
+    const d2=dx*dx+dy*dy, min=2*R;
+    if(d2>=min*min||d2<1e-9) continue;
+    const d=Math.sqrt(d2); dx/=d; dy/=d;
+    const ov=(min-d)/2;
+    a.x-=dx*ov; a.y-=dy*ov; b.x+=dx*ov; b.y+=dy*ov;
+    const rvn=(b.vx-a.vx)*dx+(b.vy-a.vy)*dy;
+    if(rvn<0){
+      const imp=-(1+0.15)*rvn/2;
+      a.vx-=imp*dx; a.vy-=imp*dy; b.vx+=imp*dx; b.vy+=imp*dy;
+      if(-rvn>150){ a.kick=Math.max(a.kick,0.15); b.kick=Math.max(b.kick,0.15); }
+      const tx=-dy, ty=dx, rvt=(b.vx-a.vx)*tx+(b.vy-a.vy)*ty;
+      const fj=Math.max(-MU_C*imp,Math.min(MU_C*imp,-rvt/2));
+      a.vx-=fj*tx; a.vy-=fj*ty; b.vx+=fj*tx; b.vy+=fj*ty;
+    }
+  }
+}
+function substep(h){
+  const shOn=shake.t<1.6;
+  const env=shOn?shake.amp*Math.exp(-2.4*shake.t):0;
+  const sax=env*Math.sin(2*Math.PI*8*shake.t);
+  const say=0.35*env*Math.cos(2*Math.PI*13*shake.t+1.3);
+  for(const c of coins){
+    c.vy+=G*h;
+    if(shOn){ c.vx+=sax*h; c.vy+=say*h; }
+    c.x+=c.vx*h; c.y+=c.vy*h;
+    for(const w of WALLS) collideWall(c,w,MU_W);
+    collidePeg(c);
+    collidePusher(c);
+  }
+  collideCoins();
+}
+function stepFrame(){
+  updatePusher();
+  shake.t+=DT;
+  const h=DT/SUB;
+  for(let s=0;s<SUB;s++) substep(h);
+  // 卡滞检测与楔停
+  for(const c of coins){
+    const inN=c.x>JAM_ZONE.x0&&c.x<JAM_ZONE.x1&&c.y>JAM_ZONE.y0&&c.y<JAM_ZONE.y1;
+    const spd=Math.hypot(c.vx,c.vy);
+    if(inN&&spd<20) c.jamT=Math.min(5,c.jamT+DT); else c.jamT=Math.max(0,c.jamT-DT*2);
+    if(c.jamT>0.45) c.stuck=true;
+    if(c.stuck){
+      const sa=shake.t<1.6?shake.amp*Math.exp(-2.4*shake.t):0;
+      const out=!(c.x>JAM_ZONE.x0-10&&c.x<JAM_ZONE.x1+10&&c.y>JAM_ZONE.y0-10&&c.y<JAM_ZONE.y1+10);
+      if(sa>520||c.kick>0||out){ c.stuck=false; c.jamT=0; }
+      else { c.vx=0; c.vy=0; }
+    }
+    c.kick=Math.max(0,(c.kick||0)-DT);
+    c.rot+=(c.vx/R)*DT;
+  }
+  // 投币
+  if(spawning&&coins.length<22){
+    spawnT+=DT;
+    if(spawnT>=spawnInterval){
+      spawnT=0;
+      coins.push({id:nextId++,x:120+(rand()*10-5),y:24,vx:rand()*30-15,vy:0,rot:0,jamT:0,stuck:false,kick:0});
+    }
+  }
+  // 落奖 / 移除
+  coins=coins.filter(c=>{
+    if(c.y>560&&c.x>840){ dropped++; return false; }
+    if(c.y>660||c.x<20||c.x>940){ lost++; return false; }
+    return true;
+  });
+  frames.push(snap());
+  idx=frames.length-1;
+  if(frames.length>=MAXF){ playing=false; full=true; fullNote.hidden=false; setPlayBtn(); }
+}
+
+/* ================= 快照(时间轴) ================= */
+function snap(){
+  return {
+    c:coins.map(c=>[c.id,r2(c.x),r2(c.y),r1(c.vx),r1(c.vy),r2(c.rot),r2(c.jamT),c.stuck?1:0]),
+    px:r1(pusher.x), ph:pusher.phase, pt:r2(pusher.t),
+    st:r3(shake.t), sa:r1(shake.amp), sp:r2(spawnT),
+    rng:rngState, dr:dropped, lo:lost
+  };
+}
+function restore(f){
+  coins=f.c.map(a=>({id:a[0],x:a[1],y:a[2],vx:a[3],vy:a[4],rot:a[5],jamT:a[6],stuck:!!a[7],kick:0}));
+  nextId=coins.reduce((m,c)=>Math.max(m,c.id),0)+1;
+  pusher={x:f.px,phase:f.ph,t:f.pt};
+  shake={t:f.st,amp:f.sa};
+  spawnT=f.sp; rngState=f.rng; dropped=f.dr; lost=f.lo;
+}
+
+/* ================= Konva 场景 ================= */
+const wrap=document.getElementById('stageWrap');
+const stage=new Konva.Stage({container:'konva',width:960,height:640});
+const layer=new Konva.Layer(); stage.add(layer);
+const world=new Konva.Group(); layer.add(world);
+world.add(new Konva.Rect({x:0,y:0,width:LW,height:LH,fill:'#0f1722'}));
+// 落奖仓底衬
+world.add(new Konva.Rect({x:845,y:560,width:83,height:80,fill:'#15202e'}));
+// 币道
+for(const w of WALLS){
+  world.add(new Konva.Line({points:w,stroke:'#54687f',strokeWidth:7,lineCap:'round'}));
+}
+for(const w of WALLS){
+  world.add(new Konva.Line({points:w,stroke:'#7d93ad',strokeWidth:2,lineCap:'round',opacity:0.7}));
+}
+world.add(new Konva.Circle({x:PEG.x,y:PEG.y,radius:PEG.r+2,fill:'#7d93ad'}));
+// 标签
+function lab(txt,x,y){ world.add(new Konva.Text({x,y,text:txt,fontSize:13,fill:'#7e93a8',fontFamily:'system-ui,sans-serif'})); }
+lab('投币口',158,26); lab('分叉',352,216); lab('上支(窄)',480,152); lab('下支(宽)',480,268);
+lab('窄口',812,392); lab('推板',612,428); lab('落奖口',862,574);
+const binText=new Konva.Text({x:872,y:596,text:'×0',fontSize:16,fill:'#f2c14e',fontStyle:'bold',fontFamily:'system-ui,sans-serif'});
+world.add(binText);
+// 推板
+const pusherRect=new Konva.Rect({x:REST_X-8,y:438,width:8,height:62,fill:'#9fb2c8',cornerRadius:2});
+world.add(pusherRect);
+world.add(new Konva.Line({points:[640,494,REST_X-8,494],stroke:'#3a4a5c',strokeWidth:3,opacity:0.6}));
+// 币
+const coinGroup=new Konva.Group(); world.add(coinGroup);
+const coinNodes=new Map();
+function makeCoinNode(){
+  const g=new Konva.Group();
+  const c=new Konva.Circle({radius:R,fill:'#f2c14e',stroke:'#7a5c13',strokeWidth:1.5,shadowColor:'#e5534b',shadowBlur:0});
+  const inner=new Konva.Circle({radius:5.5,stroke:'#d9a92f',strokeWidth:1.5});
+  const spoke=new Konva.Line({points:[0,0,0,-9],stroke:'#7a5c13',strokeWidth:2,lineCap:'round'});
+  g.add(c,inner,spoke);
+  return {g,c,fill:'#f2c14e'};
+}
+function fit(){
+  const w=wrap.clientWidth, s=w/LW;
+  stage.width(w); stage.height(w*LH/LW); stage.scale({x:s,y:s});
+}
+window.addEventListener('resize',fit);
+
+/* ================= 渲染一帧 ================= */
+const stDrop=document.getElementById('stDrop'), stLive=document.getElementById('stLive'),
+      stLost=document.getElementById('stLost'), stJam=document.getElementById('stJam'),
+      chipJam=document.getElementById('chipJam'), frameLab=document.getElementById('frameLab'),
+      tl=document.getElementById('timeline'), fullNote=document.getElementById('fullNote');
+function render(i){
+  const f=frames[i]; if(!f) return;
+  const seen=new Set();
+  for(const a of f.c){
+    seen.add(a[0]);
+    let n=coinNodes.get(a[0]);
+    if(!n){ n=makeCoinNode(); coinNodes.set(a[0],n); coinGroup.add(n.g); }
+    n.g.position({x:a[1],y:a[2]});
+    n.g.rotation(a[5]*57.2958);
+    const jam=a[6]>0.45;
+    const spd=Math.hypot(a[3],a[4]);
+    const queued=!jam&&spd<20&&a[2]<480;
+    const fill=jam?'#e5534b':queued?'#e8a13c':'#f2c14e';
+    if(n.fill!==fill){ n.fill=fill; n.c.fill(fill); n.c.shadowBlur(jam?16:0); }
+  }
+  for(const [id,n] of coinNodes){ if(!seen.has(id)){ n.g.destroy(); coinNodes.delete(id); } }
+  pusherRect.x(f.px-8);
+  let off=0;
+  if(f.st<1.6) off=6*(f.sa/2600)*Math.exp(-2.4*f.st)*Math.sin(2*Math.PI*8*f.st);
+  world.x(off);
+  binText.text('×'+f.dr);
+  stDrop.textContent=f.dr; stLive.textContent=f.c.length; stLost.textContent=f.lo;
+  const anyJam=f.c.some(a=>a[6]>0.45);
+  stJam.textContent=anyJam?'卡币!':'通畅';
+  chipJam.classList.toggle('jam',anyJam);
+  tl.max=frames.length-1;
+  if(playing) tl.value=i;
+  frameLab.textContent='帧 '+i+' / '+(frames.length-1)+' · '+(i/60).toFixed(1)+'s'+(i<frames.length-1?' · 回看':'');
+  layer.batchDraw();
+}
+
+/* ================= 主循环 ================= */
+let acc=0,lastT=0;
+function animate(t){
+  requestAnimationFrame(animate);
+  if(playing){
+    if(!lastT) lastT=t;
+    acc+=(t-lastT)/1000; lastT=t;
+    let n=0;
+    while(acc>=DT&&n<4&&playing){ stepFrame(); acc-=DT; n++; }
+    if(acc>DT*4) acc=0;
+    render(idx);
+  } else lastT=0;
+}
+requestAnimationFrame(animate);
+
+/* ================= 控制 ================= */
+const btnPlay=document.getElementById('btnPlay');
+function setPlayBtn(){ btnPlay.textContent=playing?'⏸ 暂停':'▶ 播放'; }
+function truncateToIdx(){ if(idx<frames.length-1){ frames.length=idx+1; restore(frames[idx]); } full=false; fullNote.hidden=true; }
+function setPlay(p){
+  if(p) truncateToIdx();
+  playing=p; setPlayBtn();
+}
+btnPlay.onclick=()=>setPlay(!playing);
+document.getElementById('btnBack').onclick=()=>{ setPlay(false); if(idx>0){idx--;render(idx);} };
+document.getElementById('btnFwd').onclick=()=>{ setPlay(false); if(idx<frames.length-1){idx++;render(idx);} else if(!full){stepFrame();render(idx);} };
+tl.addEventListener('input',()=>{ setPlay(false); idx=+tl.value; render(idx); });
+
+const strokeEl=document.getElementById('stroke'), strokeVal=document.getElementById('strokeVal');
+strokeEl.addEventListener('input',()=>{ stroke=+strokeEl.value; strokeVal.textContent=stroke; });
+const intEl=document.getElementById('interval'), intVal=document.getElementById('intVal');
+intEl.addEventListener('input',()=>{ spawnInterval=+intEl.value; intVal.textContent=spawnInterval.toFixed(1); });
+const ampEl=document.getElementById('amp'), ampVal=document.getElementById('ampVal');
+ampEl.addEventListener('input',()=>{ ampVal.textContent=ampEl.value; });
+const spawnEl=document.getElementById('spawning');
+spawnEl.addEventListener('change',()=>{ spawning=spawnEl.checked; });
+
+document.getElementById('btnShake').onclick=()=>{
+  truncateToIdx();
+  shake.amp=+ampEl.value/100*2600;
+  shake.t=0;
+  setPlay(true);
+};
+function resetSim(){
+  coins=[]; nextId=1; dropped=0; lost=0;
+  pusher={x:REST_X,phase:'rest',t:0}; pv=0;
+  shake={t:99,amp:0}; spawnT=0; rngState=20261129|0;
+  frames=[]; idx=0; full=false; fullNote.hidden=true;
+}
+document.getElementById('btnReset').onclick=()=>{
+  resetSim(); spawning=true; spawnEl.checked=true;
+  frames.push(snap()); idx=0; render(0); setPlay(true);
+};
+document.getElementById('btnPreset').onclick=()=>{
+  resetSim(); spawning=false; spawnEl.checked=false;
+  stroke=150; strokeEl.value=150; strokeVal.textContent='150';
+  // 窄口凸点上楔停一枚,汇合坡道上跟来两枚,平台上已有一枚
+  coins.push(
+    {id:nextId++,x:781,y:388,vx:0,vy:0,rot:0,jamT:1,stuck:true,kick:0},
+    {id:nextId++,x:700,y:335,vx:45,vy:0,rot:0,jamT:0,stuck:false,kick:0},
+    {id:nextId++,x:656,y:312,vx:30,vy:0,rot:0,jamT:0,stuck:false,kick:0},
+    {id:nextId++,x:752,y:489,vx:0,vy:0,rot:0,jamT:0,stuck:false,kick:0}
+  );
+  frames.push(snap()); idx=0; render(0); setPlay(true);
+};
+window.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'&&e.target.type!=='range') return;
+  if(e.code==='Space'){ e.preventDefault(); setPlay(!playing); }
+  else if(e.code==='ArrowLeft'){ setPlay(false); if(idx>0){idx--;render(idx);} }
+  else if(e.code==='ArrowRight'){ setPlay(false); if(idx<frames.length-1){idx++;render(idx);} else if(!full){stepFrame();render(idx);} }
+});
+
+/* ================= 启动:直接载入预置布局 ================= */
+fit();
+resetSim(); spawning=false; spawnEl.checked=false;
+coins.push(
+  {id:nextId++,x:781,y:388,vx:0,vy:0,rot:0,jamT:1,stuck:true,kick:0},
+  {id:nextId++,x:700,y:335,vx:45,vy:0,rot:0,jamT:0,stuck:false,kick:0},
+  {id:nextId++,x:656,y:312,vx:30,vy:0,rot:0,jamT:0,stuck:false,kick:0},
+  {id:nextId++,x:752,y:489,vx:0,vy:0,rot:0,jamT:0,stuck:false,kick:0}
+);
+frames.push(snap()); idx=0; render(0); setPlay(true);
+})();
+</script>
