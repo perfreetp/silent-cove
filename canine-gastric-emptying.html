@@ -1,0 +1,888 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>犬胃造影排空演示 · PixiJS</title>
+<style>
+  :root{
+    --bg:#0d1420; --panel:rgba(15,23,36,.88); --line:#22344d;
+    --fg:#dbe7f5; --dim:#8aa2bd; --accent:#38bdf8;
+    --red:#f87171; --amber:#fbbf24; --green:#34d399;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);
+    font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",system-ui,sans-serif;overflow:hidden}
+  #stage{position:fixed;inset:0}
+  canvas{display:block}
+  .panel{position:fixed;z-index:10;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;backdrop-filter:blur(8px);box-shadow:0 8px 28px rgba(0,0,0,.45)}
+  /* ---------- 顶部工具栏 ---------- */
+  #toolbar{top:12px;left:12px;right:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;
+    padding:10px 14px;max-width:calc(100vw - 24px)}
+  #toolbar h1{font-size:15px;margin:0 8px 0 2px;font-weight:700;letter-spacing:.5px;white-space:nowrap}
+  #toolbar h1 small{display:block;font-size:11px;color:var(--dim);font-weight:400;margin-top:2px}
+  .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .seg button{appearance:none;border:0;background:transparent;color:var(--dim);padding:7px 14px;
+    cursor:pointer;font-size:13px;font-family:inherit;transition:.15s}
+  .seg button.on{background:#0e3a52;color:#bff0ff;font-weight:700}
+  .btn{appearance:none;border:1px solid var(--line);background:#16243a;color:var(--fg);
+    border-radius:8px;padding:7px 13px;font-size:13px;cursor:pointer;font-family:inherit;transition:.15s}
+  .btn:hover{border-color:var(--accent);color:var(--accent)}
+  .btn.danger{border-color:#7f1d1d;color:#fecaca}
+  .btn.danger.on{background:#991b1b;color:#fff;border-color:#ef4444;animation:pulse 1.1s infinite}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.55)}50%{box-shadow:0 0 0 7px rgba(239,68,68,0)}}
+  .readouts{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:12.5px;margin-left:auto}
+  .ro{display:flex;flex-direction:column;line-height:1.25;min-width:64px}
+  .ro b{font-size:14px;font-variant-numeric:tabular-nums}
+  .ro span{color:var(--dim);font-size:11px}
+  .ro.warn b{color:var(--red)}
+  #pressureBar{width:92px;height:6px;background:#1c2c42;border-radius:3px;overflow:hidden;margin-top:3px}
+  #pressureFill{height:100%;width:0%;background:linear-gradient(90deg,#34d399,#fbbf24,#ef4444);transition:width .15s}
+  /* ---------- 图例 ---------- */
+  #legend{left:12px;top:118px;width:214px;padding:12px 14px;font-size:12px;max-height:calc(100vh - 260px);overflow:auto}
+  #legend h3{margin:0 0 8px;font-size:12.5px;color:var(--accent);letter-spacing:1px}
+  #legend .item{display:flex;align-items:center;gap:8px;margin:5px 0;color:var(--dim)}
+  #legend .dot{width:14px;height:14px;border-radius:50%;flex:none}
+  #legend .line{width:20px;height:0;border-top-width:4px;border-top-style:solid;flex:none;border-radius:2px}
+  #legend hr{border:0;border-top:1px solid var(--line);margin:9px 0}
+  #legend p{margin:4px 0;color:var(--dim);line-height:1.5}
+  /* ---------- 剖切控制 ---------- */
+  #cutpanel{right:12px;top:118px;width:248px;padding:12px 14px}
+  #cutpanel h3{margin:0 0 8px;font-size:12.5px;color:var(--accent);letter-spacing:1px}
+  #cutpanel input[type=range]{width:100%;accent-color:var(--accent)}
+  #cutpanel .row{display:flex;justify-content:space-between;font-size:11.5px;color:var(--dim);margin-top:4px}
+  #cutpanel p{font-size:11.5px;color:var(--dim);line-height:1.55;margin:8px 0 0}
+  /* ---------- 时间轴 ---------- */
+  #timeline{left:50%;transform:translateX(-50%);bottom:12px;width:min(860px,calc(100vw - 24px));
+    padding:10px 16px 12px;display:flex;align-items:center;gap:12px}
+  #timeline input[type=range]{flex:1;accent-color:var(--accent);min-width:120px}
+  #tlTime{font-variant-numeric:tabular-nums;font-size:13px;min-width:96px;text-align:right;color:var(--fg)}
+  #tlNote{font-size:11px;color:var(--dim);white-space:nowrap}
+  #hint{position:fixed;z-index:9;bottom:64px;left:50%;transform:translateX(-50%);
+    font-size:11.5px;color:#5f7590;pointer-events:none;white-space:nowrap}
+  @media (max-width:980px){
+    #cutpanel{top:auto;bottom:96px;right:12px;width:210px}
+    #legend{display:none}
+    .readouts{margin-left:0;width:100%}
+    #hint{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<header id="toolbar" class="panel">
+  <h1>犬胃造影排空动力学演示
+    <small>PixiJS + pixi-viewport · 硫酸钡食糜粒子 · 解剖仿真教学</small>
+  </h1>
+  <div class="seg" id="stateSeg" title="对照状态（容量与排空速度按真实比例切换）">
+    <button data-state="fed" class="on">餐后状态</button>
+    <button data-state="fasting">空腹状态</button>
+  </div>
+  <button class="btn" id="playBtn">⏸ 暂停</button>
+  <button class="btn" id="resetBtn">↺ 重置</button>
+  <button class="btn danger" id="boundaryBtn" title="幽门括约肌持续完全闭合的边界情况">⛔ 幽门完全闭合边界</button>
+  <div class="readouts">
+    <div class="ro"><b id="roCap">—</b><span>胃容量(比例 24:1)</span></div>
+    <div class="ro"><b id="roGate">—</b><span>幽门开合度</span></div>
+    <div class="ro" id="roPressureWrap"><b id="roPressure">—</b><span>胃窦压力 mmHg</span>
+      <div id="pressureBar"><div id="pressureFill"></div></div></div>
+    <div class="ro"><b id="roInside">—</b><span>胃内粒子</span></div>
+    <div class="ro"><b id="roEmptied">—</b><span>已排空</span></div>
+    <div class="ro"><b id="roRate">—</b><span>瞬时排空 粒/分</span></div>
+  </div>
+</header>
+
+<aside id="legend" class="panel">
+  <h3>胃壁分层（剖切面）</h3>
+  <div class="item"><span class="line" style="border-color:#7dd3fc"></span>浆膜层（最外）</div>
+  <div class="item"><span class="line" style="border-color:#f0abfc"></span>肌层</div>
+  <div class="item"><span class="line" style="border-color:#fde68a"></span>黏膜下层</div>
+  <div class="item"><span class="line" style="border-color:#fb7185"></span>黏膜层（最内）</div>
+  <hr>
+  <h3>解剖区域 / 路径</h3>
+  <div class="item"><span class="dot" style="background:#ff5d5d"></span>造影食糜粒子</div>
+  <div class="item"><span class="line" style="border-color:#f59e0b"></span>胃大弯路径</div>
+  <div class="item"><span class="line" style="border-color:#a78bfa"></span>胃小弯路径</div>
+  <p id="legendRegion"></p>
+  <hr>
+  <p id="refNote"></p>
+</aside>
+
+<section id="cutpanel" class="panel">
+  <h3>剖切面深度（矢状面剖开）</h3>
+  <input type="range" id="cutRange" min="0" max="100" value="0">
+  <div class="row"><span>贲门侧（未剖）</span><span id="cutVal">0%</span><span>幽门侧</span></div>
+  <p>拖动后胃壁按四层结构分层剖开；剖去侧路径与粒子转为半透明显影，遮挡关系按剖切深度实时重算，断面显示胃壁分层。</p>
+</section>
+
+<div id="hint">滚轮缩放 · 拖拽平移 · 单击任一造影粒子查看解剖区域与毗邻器官标注 · 时间轴可回拖</div>
+
+<footer id="timeline" class="panel">
+  <button class="btn" id="playBtn2" style="padding:7px 12px">⏸</button>
+  <input type="range" id="tlRange" min="0" max="3600" value="0">
+  <div id="tlTime">0.0 s</div>
+  <div id="tlNote">演示上限 120 s</div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/pixi.js@7.4.2/dist/pixi.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi-viewport@5.1.0/dist/viewport.min.js"></script>
+<script>
+/* =========================================================================
+ * 犬胃造影排空演示
+ * 固定步长确定性仿真 + 全量快照历史（时间轴可任意回拖）
+ * 几何管线：向心 Catmull-Rom → 等弧长边界重采样 → 弧长对齐内腔插值
+ *          （两端向中线收敛）→ 拉回兜底，保证粒子严格不穿壁
+ * ========================================================================= */
+const STEP = 1/30;
+const MAX_STEPS = 3600;                 // 120 s
+const BUDGET_MAX = 110;
+const P_R = 5;                          // 粒子半径(世界像素)
+const PRESSURE_CRIT = 25;               // mmHg 临界压力
+const LUMEN_N = 140;                    // 路径/边界重采样点数
+
+/* ---------------- 状态参数（餐后/空腹，真实比例） ---------------- */
+const STATE_CFG = {
+  fed: {
+    label:'餐后状态', capacity:1200, scale:1.0,
+    budget:100, spawnInterval:0.35, sRate:0.10, wander:15,
+    gatePeriod:18, gateOpenFrac:0.62, gateMin:0.10, wavePeriod:7,
+    ref:'餐后胃容量约 1000–1500 mL；液体餐胃排空半衰期约 60–90 min，呈指数排空。本演示时间轴为便于观察已加速。'
+  },
+  fasting: {
+    label:'空腹状态', capacity:50, scale:0.78,
+    budget:34, spawnInterval:1.7, sRate:0.062, wander:9,
+    gatePeriod:12, gateOpenFrac:0.40, gateMin:0.04, wavePeriod:11,
+    ref:'空腹残余容量约 25–50 mL（容量比 ≈ 24:1）；MMC 移行性复合运动每 90–120 min 清扫一次，排空显著减慢。'
+  }
+};
+let cfg = STATE_CFG.fed;
+let boundaryMode = false;
+let playing = true;
+let stepIndex = 0;
+let emptied = 0;
+let gateOpen = 1;
+let pressure = 3;
+let selectedId = -1;
+let cutPct = 0;
+let nextSpawnT = 0;
+let history = [];
+
+/* ---------------- 确定性随机 / 数学工具 ---------------- */
+function hashRand(a){ const x = Math.sin(a*127.1 + 311.7)*43758.5453; return x - Math.floor(x); }
+const clamp = (v,a,b)=> v<a?a:(v>b?b:v);
+const lerp = (a,b,t)=> a+(b-a)*t;
+const smooth = t => t*t*(3-2*t);
+
+/* PIXI v7 命令式绘图辅助（v8 的链式 fill/stroke 在 v7 不存在） */
+function fill(g, color, alpha, draw){ g.beginFill(color, alpha); draw(g); g.endFill(); }
+function stroke(g, opt, draw){
+  g.lineStyle(opt.width, opt.color, opt.alpha===undefined?1:opt.alpha,
+    opt.alignment??0.5, opt.join??'round', opt.cap??'round');
+  draw(g); g.lineStyle(0);
+}
+
+/* =========================================================================
+ * PIXI 初始化
+ * ========================================================================= */
+const stageEl = document.getElementById('stage');
+const app = new PIXI.Application({
+  resizeTo: stageEl, antialias:true,
+  resolution: Math.min(2, window.devicePixelRatio||1),
+  autoDensity:true,
+  backgroundColor:0x0d1420
+});
+stageEl.appendChild(app.view);
+
+let viewport = new PIXI.Viewport({
+  screenWidth: window.innerWidth, screenHeight: window.innerHeight,
+  worldWidth:1500, worldHeight:1000, events: app.renderer.events
+});
+app.stage.addChild(viewport);
+viewport.drag().pinch().wheel({percent:0.12}).decelerate()
+  .clampZoom({minWidth:320, minHeight:240, maxWidth:2600, maxHeight:1900});
+/* 显式取景：让胃包围盒（含食管/十二指肠标注，约 x:-560..590, y:-340..360）居中。
+   不使用 clamp 平移限制，避免其在每帧把取景位置拉回；缩放仍由 clampZoom 约束 */
+function frameStomach(){
+  const contentW=1180, contentH=820;
+  const scale=Math.min(window.innerWidth/contentW, window.innerHeight/contentH)*0.9;
+  viewport.scale.set(scale);
+  viewport.position.set(window.innerWidth/2 - 20*scale,
+                        window.innerHeight/2 - 25*scale);
+}
+
+/* 世界背景网格 */
+const gridG = new PIXI.Graphics();
+stroke(gridG, {width:1, color:0x16263b, alpha:0.7}, g=>{
+  for(let x=-750;x<=750;x+=50){ g.moveTo(x,-500).lineTo(x,500); }
+  for(let y=-500;y<=500;y+=50){ g.moveTo(-750,y).lineTo(750,y); }
+});
+viewport.addChild(gridG);
+
+/* 胃容器（整体按状态缩放，绕质心） */
+const CENTROID = {x:-30, y:20};
+const stomachC = new PIXI.Container();
+stomachC.pivot.set(CENTROID.x, CENTROID.y);
+stomachC.position.set(CENTROID.x, CENTROID.y);
+viewport.addChild(stomachC);
+
+/* 分层容器 */
+const ghostStatic = new PIXI.Graphics();
+const gPartGhost = new PIXI.Graphics();
+const solidBox = new PIXI.Container();
+const cutMask = new PIXI.Graphics();
+const partCutMask = new PIXI.Graphics();   // 粒子层独立 mask，避免共用 mask 冲突
+const ghostMask = new PIXI.Graphics();
+const cutFaceG = new PIXI.Graphics();
+const cutLabel = new PIXI.Container();   // 剖切面文字（与图形分离，每帧重建）
+const waveG = new PIXI.Graphics();
+const gateG = new PIXI.Graphics();
+const partSolidBox = new PIXI.Container(); // 实体侧粒子（置于括约肌之上，避免被遮挡）
+const gateLabel = new PIXI.Container();  // 幽门括约肌文字
+const labelG = new PIXI.Container();
+stomachC.addChild(ghostStatic, gPartGhost, solidBox, cutFaceG, cutLabel, waveG,
+  gateG, partSolidBox, gateLabel, labelG);
+const fillG = new PIXI.Graphics();
+const pathG = new PIXI.Graphics();
+const gPart = new PIXI.Graphics();
+const wallG = new PIXI.Graphics();
+solidBox.addChild(fillG, pathG, wallG);   // 胃壁/路径在下层
+partSolidBox.addChild(gPart);              // 粒子独立在上层
+solidBox.mask = cutMask;
+partSolidBox.mask = partCutMask;           // 独立 mask，同样受剖切深度约束
+ghostStatic.mask = ghostMask;
+gPartGhost.mask = ghostMask;
+
+/* 屏幕空间标注层（不随视口变换） */
+const screenLayer = new PIXI.Container();
+app.stage.addChild(screenLayer);
+
+/* =========================================================================
+ * 几何：样条 / 重采样 / 内腔插值路径
+ * ========================================================================= */
+/* 向心 Catmull-Rom（α=0.5），首尾用幻影点消除退化除零 */
+function catmull(points, sps=16){
+  const pts=[{x:2*points[0].x-points[1].x, y:2*points[0].y-points[1].y}, ...points,
+    {x:2*points[points.length-1].x-points[points.length-2].x,
+     y:2*points[points.length-1].y-points[points.length-2].y}];
+  const out=[];
+  const tj=(ti,pa,pb,a=.5)=>{const dx=pb.x-pa.x, dy=pb.y-pa.y;
+    return ti+Math.pow(dx*dx+dy*dy, a*.5);};
+  for(let i=1;i<pts.length-2;i++){
+    const p0=pts[i-1],p1=pts[i],p2=pts[i+1],p3=pts[i+2];
+    let t0=0,t1=tj(t0,p0,p1),t2=tj(t1,p1,p2),t3=tj(t2,p2,p3);
+    for(let j=0;j<sps;j++){
+      const t=t1+(t2-t1)*(j/sps);
+      const A1={x:(t1-t)/(t1-t0)*p0.x+(t-t0)/(t1-t0)*p1.x, y:(t1-t)/(t1-t0)*p0.y+(t-t0)/(t1-t0)*p1.y};
+      const A2={x:(t2-t)/(t2-t1)*p1.x+(t-t1)/(t2-t1)*p2.x, y:(t2-t)/(t2-t1)*p1.y+(t-t1)/(t2-t1)*p2.y};
+      const A3={x:(t3-t)/(t3-t2)*p2.x+(t-t2)/(t3-t2)*p3.x, y:(t3-t)/(t3-t2)*p2.y+(t-t2)/(t3-t2)*p3.y};
+      const B1={x:(t2-t)/(t2-t0)*A1.x+(t-t0)/(t2-t0)*A2.x, y:(t2-t)/(t2-t0)*A1.y+(t-t0)/(t2-t0)*A2.y};
+      const B2={x:(t3-t)/(t3-t1)*A2.x+(t-t1)/(t3-t1)*A3.x, y:(t3-t)/(t3-t1)*A2.y+(t-t1)/(t3-t1)*A3.y};
+      out.push({
+        x:(t2-t)/(t2-t1)*B1.x+(t-t1)/(t2-t1)*B2.x,
+        y:(t2-t)/(t2-t1)*B1.y+(t-t1)/(t2-t1)*B2.y});
+    }
+  }
+  out.push({...points[points.length-1]});
+  return out;
+}
+/* 按弧长重采样为 n 个等距点 */
+function resample(poly,n){
+  const cum=[0];
+  for(let i=1;i<poly.length;i++)
+    cum.push(cum[i-1]+Math.hypot(poly[i].x-poly[i-1].x, poly[i].y-poly[i-1].y));
+  const total=cum[cum.length-1], out=[];
+  for(let k=0;k<n;k++){
+    const d=total*k/(n-1);
+    let i=1; while(i<cum.length-1 && cum[i]<d) i++;
+    const f=(d-cum[i-1])/((cum[i]-cum[i-1])||1e-9);
+    out.push({x:poly[i-1].x+(poly[i].x-poly[i-1].x)*f,
+              y:poly[i-1].y+(poly[i].y-poly[i-1].y)*f});
+  }
+  return out;
+}
+function polyContains(poly,x,y){
+  let inside=false;
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+    const xi=poly[i].x, yi=poly[i].y, xj=poly[j].x, yj=poly[j].y;
+    if(((yi>y)!=(yj>y)) && (x < (xj-xi)*(y-yi)/((yj-yi)||1e-9)+xi)) inside=!inside;
+  }
+  return inside;
+}
+function sampleAt(path,s){ const i=clamp(Math.round(s*(path.length-1)),0,path.length-1); return path[i]; }
+function normalAt(path,s){
+  const i=clamp(Math.round(s*(path.length-1)),1,path.length-2);
+  const a=path[i-1], b=path[i+1];
+  let dx=b.x-a.x, dy=b.y-a.y, len=Math.hypot(dx,dy)||1;
+  return {x:-dy/len, y:dx/len};
+}
+/* 拉回兜底：若点意外越界，沿朝质心方向退回腔内 */
+function pullInside(x,y){
+  if(polyContains(outline,x,y)) return {x,y};
+  for(let t=0.08;t<=1;t+=0.08){
+    const qx=x+(CENTROID.x-x)*t, qy=y+(CENTROID.y-y)*t;
+    if(polyContains(outline,qx,qy)) return {x:qx,y:qy};
+  }
+  return {x,y};
+}
+
+/* 解剖锚点（局部坐标，x 向右=幽门方向，y 向下） */
+const CARDIA={x:-360,y:-180}, PYLORUS={x:330,y:-10};
+const greaterCtrl=[CARDIA,{x:-440,y:-240},{x:-450,y:-110},{x:-400,y:40},
+  {x:-300,y:175},{x:-120,y:248},{x:60,y:238},{x:205,y:172},{x:295,y:68},PYLORUS];
+const lesserCtrl=[CARDIA,{x:-290,y:-196},{x:-160,y:-168},{x:-20,y:-130},
+  {x:120,y:-102},{x:238,y:-56},PYLORUS];
+const duoPts=[PYLORUS,{x:385,y:-18},{x:445,y:-58},{x:510,y:-102},{x:565,y:-92}];
+const esophPts=[{x:-360,y:-300},{x:-362,y:-250},CARDIA];
+
+let GBound, LBound, Gpath, Lpath, DuoPath, EsophPath, outline;
+let widthTableG, widthTableL, duoWidth;
+
+/* 端点收敛权重：两端 → 中线，中段保持大/小弯分离 */
+function endW(s){
+  if(s<0.16) return smooth(clamp((s-0.02)/0.14,0,1));
+  if(s>0.86) return smooth(clamp((1-s-0.02)/0.12,0,1));
+  return 1;
+}
+function interpPath(fBase){
+  const out=[];
+  for(let k=0;k<LUMEN_N;k++){
+    const s=k/(LUMEN_N-1), f=0.5+(fBase-0.5)*endW(s);
+    const g=GBound[k], l=LBound[k];
+    out.push({x:g.x+(l.x-g.x)*f, y:g.y+(l.y-g.y)*f});
+  }
+  return out;
+}
+/* outline 建立后，对路径内部点做拉回兜底（保证严格位于腔内） */
+function sanitizePath(path){
+  for(let k=2;k<path.length-2;k++){
+    if(!polyContains(outline,path[k].x,path[k].y))
+      path[k]=pullInside(path[k].x,path[k].y);
+  }
+  return path;
+}
+/* 预计算路径各点内腔半宽（沿法线步进，避免每帧射线检测） */
+function buildWidthTable(path){
+  const table=[];
+  for(let i=0;i<path.length;i++){
+    const s=i/(path.length-1), P=path[i], N=normalAt(path,s);
+    let hi=0, lo=0;
+    for(let d=4;d<300;d+=4){ if(polyContains(outline,P.x+N.x*d,P.y+N.y*d)) hi=d; else break; }
+    for(let d=4;d<300;d+=4){ if(polyContains(outline,P.x-N.x*d,P.y-N.y*d)) lo=d; else break; }
+    table.push({lo:clamp(lo-P_R-2,2,300), hi:clamp(hi-P_R-2,2,300)});
+  }
+  return table;
+}
+function clampOff(path,table,s,off){
+  const i=clamp(Math.round(s*(path.length-1)),0,path.length-1);
+  return clamp(off, -table[i].lo, table[i].hi);
+}
+
+/* =========================================================================
+ * 粒子
+ * ========================================================================= */
+let particles=[];
+function makeParticles(){
+  particles=[];
+  for(let i=0;i<BUDGET_MAX;i++){
+    particles.push({id:i, active:false, path:i%5===0?0:1, s:0, off:0,
+      x:9999,y:9999, vx:0,vy:0, duo:false, duoS:0, firstStep:-1});
+  }
+}
+function regionOf(p){
+  if(p.duo) return {name:'十二指肠（球部→降部）', organs:['胰头','胆囊','肝门']};
+  const s=p.s;
+  if(s<0.18) return {name:'贲门-胃底区', organs:['膈','食管腹段','脾']};
+  if(s<0.50) return {name:'胃体', organs:['肝左叶','胰腺','网膜囊']};
+  if(s<0.80) return {name:'胃窦', organs:['胰腺','横结肠']};
+  return {name:'幽门前区', organs:['胰头','十二指肠球']};
+}
+
+/* =========================================================================
+ * 胃体绘制（餐后/空腹缩放后重建）
+ * ========================================================================= */
+const LAYER_COLORS=[0x7dd3fc,0xf0abfc,0xfde68a,0xfb7185]; // 浆膜/肌/黏膜下/黏膜
+function buildStomach(scale){
+  stomachC.scale.set(scale);
+  GBound = resample(catmull(greaterCtrl), LUMEN_N);
+  LBound = resample(catmull(lesserCtrl),  LUMEN_N);
+  DuoPath  = catmull(duoPts, 14);
+  EsophPath= catmull(esophPts, 8);
+  outline  = GBound.concat(LBound.slice(1,-1).reverse());
+  Gpath  = sanitizePath(interpPath(0.24));  // 胃大弯路径（偏下）
+  Lpath  = sanitizePath(interpPath(0.76));  // 胃小弯路径（偏上）
+  widthTableG=buildWidthTable(Gpath);
+  widthTableL=buildWidthTable(Lpath);
+  duoWidth=20;
+
+  const flat=poly=>poly.flatMap(p=>[p.x,p.y]);
+  const tracePath=(g,path,dashStep=1)=>{
+    g.moveTo(path[0].x,path[0].y);
+    for(let i=1;i<path.length;i++){ if(dashStep===1 || i%dashStep===0) g.lineTo(path[i].x,path[i].y); }
+  };
+  const widths=[15,11,7.5,4];
+
+  /* ---- 实体侧静态几何 ---- */
+  fillG.clear();
+  fill(fillG, 0x1b3a5c, 0.55, g=>g.drawPolygon(flat(outline)));
+
+  pathG.clear();
+  stroke(pathG,{width:2.2, color:0xf59e0b, alpha:0.9}, g=>tracePath(g,Gpath,3));
+  stroke(pathG,{width:2.2, color:0xa78bfa, alpha:0.9}, g=>tracePath(g,Lpath,3));
+
+  /* 食管与十二指肠管（外深内浅两层） */
+  stroke(pathG,{width:22,color:0x27425e,alpha:.9}, g=>tracePath(g,EsophPath));
+  stroke(pathG,{width:13,color:0x122a42,alpha:1}, g=>tracePath(g,EsophPath));
+  stroke(pathG,{width:duoWidth+8,color:0x33506c,alpha:.95}, g=>tracePath(g,DuoPath));
+  stroke(pathG,{width:duoWidth-2,color:0x16304a,alpha:1}, g=>tracePath(g,DuoPath));
+
+  /* 胃壁四层描边（由外到内） */
+  wallG.clear();
+  LAYER_COLORS.forEach((c,k)=>{
+    stroke(wallG,{width:widths[k], color:c, alpha:0.92-k*0.06, join:'round'},
+      g=>g.drawPolygon(flat(outline)));
+  });
+
+  /* ---- 幽灵侧（已剖开）：四层错位分层显影 ---- */
+  ghostStatic.clear();
+  fill(ghostStatic, 0x1b3a5c, 0.26, g=>g.drawPolygon(flat(outline)));
+  LAYER_COLORS.forEach((c,k)=>{
+    const shifted=outline.map(p=>({x:p.x-(k+1)*3.2, y:p.y}));
+    stroke(ghostStatic,{width:widths[k], color:c, alpha:0.5, join:'round'},
+      g=>g.drawPolygon(flat(shifted)));
+  });
+
+  /* ---- 区域 / 毗邻器官文字（世界层） ---- */
+  labelG.removeChildren();
+  const mkTxt=(s,x,y,size,color,bold)=>{
+    const t=new PIXI.Text(s,{fontFamily:'"Microsoft YaHei","PingFang SC",sans-serif',
+      fontSize:size, fill:color, fontWeight:bold?'700':'400'});
+    t.position.set(x,y); t.anchor.set(.5); labelG.addChild(t); return t;
+  };
+  [[0.10,'贲门/胃底'],[0.36,'胃体'],[0.66,'胃窦'],[0.90,'幽门前区']].forEach(([s,name])=>{
+    const pg=sampleAt(Gpath,s), pl=sampleAt(Lpath,s);
+    mkTxt(name,(pg.x+pl.x)/2,(pg.y+pl.y)/2,15,0x9fd7f5,true);
+  });
+  mkTxt('十二指肠',472,-152,13,0x7f97b3,false);
+  [['膈',-430,-330],['食管',-300,-285],['脾',-545,-45],['肝左叶',-60,-268],
+   ['胰腺',95,335],['横结肠',-165,340],['胆囊',458,-198],['胰头',305,155]]
+   .forEach(([s,x,y])=>mkTxt(s,x,y,12.5,0x6b829c,false));
+  document.getElementById('legendRegion').innerHTML =
+    '贲门-胃底 → 胃体 → 胃窦 → 幽门前区 → 十二指肠；食糜沿胃大弯（橙）与胃小弯（紫）双路径推进。';
+}
+
+/* =========================================================================
+ * 仿真（固定步长，确定性）
+ * ========================================================================= */
+function gateOpenAt(t){
+  if(boundaryMode) return 0;
+  const c=cfg, ph=(t%c.gatePeriod)/c.gatePeriod;
+  if(ph>=c.gateOpenFrac) return c.gateMin;
+  return c.gateMin + (1-c.gateMin)*Math.pow(Math.sin(Math.PI*ph/c.gateOpenFrac),2);
+}
+const gapPx = g => 4 + g*46;
+
+function spawnParticle(step){
+  const slot=particles.find(p=>!p.active);
+  if(!slot) return;
+  const useG = hashRand(step*1.37+9.1) > 0.32;    // ~68% 走大弯
+  slot.active=true; slot.path=useG?1:0; slot.s=0.015;
+  slot.duo=false; slot.duoS=0; slot.firstStep=step;
+  slot.off=(hashRand(step*2.91+4.4)-.5)*14;
+  const P=sampleAt(useG?Gpath:Lpath,slot.s);
+  slot.x=P.x; slot.y=P.y; slot.vx=0; slot.vy=0;
+}
+
+function simStep(step){
+  const t=step*STEP;
+  gateOpen=gateOpenAt(t);
+  const gap=gapPx(gateOpen);
+  const pathFor =p=> p.path===1?Gpath:Lpath;
+  const tableFor=p=> p.path===1?widthTableG:widthTableL;
+
+  /* 蠕动波（视觉+推进加速），从胃窦向幽门传播 */
+  const waves=[];
+  for(let k=0;k<3;k++) waves.push(0.52+(((t/cfg.wavePeriod)+k/3)%1)*0.46);
+
+  const active=particles.filter(p=>p.active);
+  /* 成对排斥（堆积压力来源）；完全闭合的幽门前区允许更紧密压实 */
+  for(let a=0;a<active.length;a++) for(let b=a+1;b<active.length;b++){
+    const p=active[a], q=active[b];
+    let dx=q.x-p.x, dy=q.y-p.y, d=Math.hypot(dx,dy);
+    const compact = boundaryMode && p.s>0.9 && q.s>0.9;
+    const minDist = compact ? P_R*1.7 : P_R*2.4;
+    if(d>0 && d<minDist){
+      const push=(minDist-d)/2; dx/=d; dy/=d;
+      p.x-=dx*push; p.y-=dy*push; q.x+=dx*push; q.y+=dy*push;
+      if(!p.duo && !q.duo){
+        p.s=clamp(p.s-push/900,0,0.995);
+        q.s=clamp(q.s+push/900,0,0.995);
+      }
+    }
+  }
+  /* 排斥后约束：胃内粒子重新贴回路径并限制在腔内，杜绝推出胃壁 */
+  for(const p of active){
+    if(p.duo) continue;
+    const path=p.path===1?Gpath:Lpath, table=p.path===1?widthTableG:widthTableL;
+    p.off=clampOff(path,table,p.s,p.off);
+    const P=sampleAt(path,p.s), N=normalAt(path,p.s);
+    const pulled=pullInside(P.x+N.x*p.off, P.y+N.y*p.off);
+    p.x=pulled.x; p.y=pulled.y;
+  }
+
+  let overlapEnergy=0, nAntrum=0;
+  for(const p of active){
+    const prevX=p.x, prevY=p.y;
+    if(p.duo){
+      const len=Math.hypot(DuoPath[DuoPath.length-1].x-DuoPath[0].x,
+                           DuoPath[DuoPath.length-1].y-DuoPath[0].y);
+      p.duoS += cfg.sRate*1.1*STEP/(len/260);
+      if(p.duoS>=1){ p.active=false; p.x=9999; p.y=9999; emptied++; continue; }
+      const P=sampleAt(DuoPath,p.duoS);
+      p.x=P.x; p.y=P.y;
+    }else{
+      const path=pathFor(p), table=tableFor(p);
+      if(p.s>0.7) nAntrum++;
+      let waveBoost=1;
+      for(const ws of waves) if(Math.abs(ws-p.s)<0.05) waveBoost=1.45;
+      let slow=1, divert=0;
+      const blocked = gap < P_R*2+3;
+      /* 幽门区：遇收缩括约肌减速并向大弯侧绕行，不能穿壁 */
+      if(p.s>0.90 && blocked){
+        if(boundaryMode){
+          /* 完全闭合：硬阻挡在幽门前室，粒子在此堆积并向腔隙两侧绕行 */
+          slow=0.04;
+          const N=normalAt(path,p.s);
+          divert=(N.y>=0?1:-1)*42*STEP;
+          if(p.s>0.95) overlapEnergy+=0.6;
+        }else{
+          slow=0.15;
+          const N=normalAt(path,p.s);
+          divert=(N.y>=0?1:-1)*26*STEP;
+          if(p.s>0.985) overlapEnergy+=0.5;
+        }
+      }
+      /* sRate：每秒沿整条路径推进的比例（含个体差异与蠕动波加速） */
+      const rate=cfg.sRate*(0.85+0.3*hashRand(p.id*3.1+step*0.113))*waveBoost*slow;
+      const sCap = boundaryMode && blocked ? 0.965 : 0.995;
+      p.s=clamp(p.s + rate*STEP, 0, sCap);
+      /* 完全闭合：进入胃窦末端即向狭窄 s 带汇聚，形成致密堵门堆积 */
+      if(boundaryMode && blocked && p.s>0.88){
+        p.s = clamp(Math.max(p.s, 0.945 + 0.02*hashRand(p.id*1.7)), 0.945, 0.965);
+      }
+      p.off += (hashRand(p.id*7.7+step*0.61)-.5)*cfg.wander*STEP + divert;
+      /* 完全闭合且已堵到门口：横向偏移向通道中心收敛，形成致密堆积团 */
+      if(boundaryMode && blocked && p.s>=0.94){
+        p.off *= 0.9;
+      }
+      p.off = clampOff(path,table,p.s,p.off);
+
+      /* 括约肌开放到可容粒子通过时穿过幽门 */
+      if(p.s>=0.985 && !blocked && hashRand(step*0.9+p.id)>0.25){
+        p.duo=true; p.duoS=0;
+      }
+      const P=sampleAt(path,p.s), N=normalAt(path,p.s);
+      const pulled=pullInside(P.x+N.x*p.off, P.y+N.y*p.off);
+      p.x=pulled.x; p.y=pulled.y;
+    }
+    p.vx=(p.x-prevX)/STEP; p.vy=(p.y-prevY)/STEP;
+  }
+
+  /* 胃窦压力：密度 + 闭合累积 */
+  if(boundaryMode){
+    pressure=Math.min(30, 5 + nAntrum*1.25 + Math.min(9,t*0.8) + overlapEnergy*0.4);
+  }else{
+    pressure=Math.max(2, 3 + nAntrum*0.85 + overlapEnergy*0.3 - gateOpen*2);
+  }
+
+  /* 贲门持续注入食糜 */
+  if(t>=nextSpawnT && active.length < cfg.budget){
+    spawnParticle(step);
+    nextSpawnT += cfg.spawnInterval;
+  }
+}
+
+/* =========================================================================
+ * 快照历史（时间轴任意回拖）
+ * ========================================================================= */
+function takeSnapshot(){
+  const n=BUDGET_MAX;
+  const x=new Float32Array(n), y=new Float32Array(n), s=new Float32Array(n),
+        off=new Float32Array(n), duoS=new Float32Array(n);
+  const activeA=new Uint8Array(n), pathA=new Uint8Array(n), duo=new Uint8Array(n);
+  particles.forEach((p,i)=>{
+    x[i]=p.x; y[i]=p.y; s[i]=p.s; off[i]=p.off; duoS[i]=p.duoS;
+    activeA[i]=p.active?1:0; pathA[i]=p.path; duo[i]=p.duo?1:0;
+  });
+  history.push({i:stepIndex, gate:gateOpen, pressure, emptied, nextSpawnT,
+    x,y,s,off,duoS,active:activeA,pathA,duo});
+}
+function restoreSnapshot(idx){
+  const h=history[clamp(idx,0,history.length-1)];
+  stepIndex=h.i; gateOpen=h.gate; pressure=h.pressure;
+  emptied=h.emptied; nextSpawnT=h.nextSpawnT;
+  particles.forEach((p,i)=>{
+    p.active=!!h.active[i]; p.path=h.pathA[i]; p.duo=!!h.duo[i];
+    p.x=h.x[i]; p.y=h.y[i]; p.s=h.s[i]; p.off=h.off[i]; p.duoS=h.duoS[i];
+    p.vx=0; p.vy=0;
+    if(p.firstStep<0 && p.active) p.firstStep=h.i;
+  });
+}
+
+/* =========================================================================
+ * 渲染
+ * ========================================================================= */
+let cutX=-560;
+function updateMasks(){
+  // 实体侧：剖切线以右的全部世界区域；范围足够大，避免裁剪胃内/幽门粒子
+  cutMask.clear();
+  fill(cutMask,0xffffff,1,g=>g.drawRect(cutX,-2000,4000,4000));
+  partCutMask.clear();
+  fill(partCutMask,0xffffff,1,g=>g.drawRect(cutX,-2000,4000,4000));
+  // 幽灵侧：剖切线以左
+  ghostMask.clear();
+  fill(ghostMask,0xffffff,1,g=>g.drawRect(-2000,-2000,cutX+2000,4000));
+}
+function drawCutFace(){
+  cutFaceG.clear();
+  cutLabel.removeChildren().forEach(t=>t.destroy());
+  if(cutX < -470) return;
+  /* 轮廓与剖切线交点 */
+  const hits=[];
+  for(let i=0;i<outline.length;i++){
+    const a=outline[i], b=outline[(i+1)%outline.length];
+    if((a.x-cutX)*(b.x-cutX) < 0){
+      const tt=(cutX-a.x)/(b.x-a.x);
+      hits.push({x:cutX, y:lerp(a.y,b.y,tt)});
+    }
+  }
+  if(hits.length<2) return;
+  let yMin=1e9,yMax=-1e9;
+  hits.forEach(h=>{yMin=Math.min(yMin,h.y);yMax=Math.max(yMax,h.y);});
+  stroke(cutFaceG,{width:1.4,color:0x38bdf8,alpha:.8,cap:'round'},
+    g=>g.moveTo(cutX,yMin-46).lineTo(cutX,yMax+46));
+  /* 断面四层条带（由外到内） */
+  const span=yMax-yMin, w=[span, span*0.78, span*0.55, span*0.32], mid=(yMin+yMax)/2;
+  LAYER_COLORS.forEach((c,k)=>{
+    stroke(cutFaceG,{width:15-k*3.4, color:c, alpha:.95, cap:'butt'},
+      g=>g.moveTo(cutX,mid-w[k]/2).lineTo(cutX,mid+w[k]/2));
+  });
+  /* 分层标签：纵向排列在剖切线右侧，每层独占一行，避免重叠 */
+  cutLabel.removeChildren().forEach(t=>t.destroy());
+  const layerNames=['浆膜层','肌层','黏膜下层','黏膜层'];
+  layerNames.forEach((nm,k)=>{
+    const t=new PIXI.Text(nm,{fontFamily:'"Microsoft YaHei",sans-serif',fontSize:12,
+      fill:LAYER_COLORS[k], fontWeight:'600'});
+    t.position.set(cutX+14, mid-span/2 + k*(span/4));
+    t.anchor.set(0,.5);
+    cutLabel.addChild(t);
+  });
+  const tag=new PIXI.Text('剖切面',{fontFamily:'"Microsoft YaHei",sans-serif',fontSize:12.5,
+    fill:0x7dd3fc, fontWeight:'700'});
+  tag.position.set(cutX, yMax+26); tag.anchor.set(.5,0);
+  cutLabel.addChild(tag);
+}
+function drawParticles(){
+  gPart.clear(); gPartGhost.clear();
+  for(const p of particles){
+    if(!p.active) continue;
+    const ghost=p.x<cutX;
+    const g=ghost?gPartGhost:gPart;
+    const base=ghost?0.32:1;
+    /* 幽门前堆积的粒子加亮外晕，凸显梗阻处致密团块 */
+    const packed = boundaryMode && !p.duo && p.s>=0.94;
+    const glowR = packed ? P_R+7 : P_R+3.5;
+    fill(g, packed?0xff3b3b:0xff5d5d, (packed?0.4:0.18)*base, x=>x.drawCircle(p.x,p.y,glowR));
+    fill(g,0xff6b6b,0.95*base,x=>x.drawCircle(p.x,p.y,P_R));
+    fill(g,0xffd1d1,0.8*base,x=>x.drawCircle(p.x-1.4,p.y-1.4,1.7));
+    if(p.id===selectedId)
+      stroke(g,{width:2,color:0x67e8f9,alpha:base},x=>x.drawCircle(p.x,p.y,P_R+5));
+  }
+}
+function drawWaves(t){
+  waveG.clear();
+  if(boundaryMode) return;
+  for(let k=0;k<3;k++){
+    const ws=0.52+(((t/cfg.wavePeriod)+k/3)%1)*0.46;
+    const Pg=sampleAt(Gpath,ws), Pl=sampleAt(Lpath,ws);
+    const alpha=0.28*(1-(ws-0.52)/0.5);
+    stroke(waveG,{width:7,color:0xf472b6,alpha:Math.max(0,alpha),cap:'round'},
+      g=>g.moveTo(Pg.x,Pg.y).lineTo(Pl.x,Pl.y));
+  }
+}
+function drawGate(){
+  gateG.clear();
+  gateLabel.removeChildren().forEach(t=>t.destroy());
+  const cx=PYLORUS.x, cy=PYLORUS.y, gap=gapPx(gateOpen);
+  const closed=boundaryMode || gateOpen<=cfg.gateMin+0.001;
+  const col=closed?0xef4444:(gateOpen>0.6?0x34d399:0xfbbf24);
+  stroke(gateG,{width:2,color:0x4b6b88,alpha:.8}, g=>g.drawCircle(cx,cy,30));
+  fill(gateG,col,.92,g=>g.drawEllipse(cx, cy-gap/2-13, 15, 15));
+  fill(gateG,col,.92,g=>g.drawEllipse(cx, cy+gap/2+13, 15, 15));
+  if(gap>8)
+    stroke(gateG,{width:gap-6,color:0x0d1420,alpha:.85,cap:'round'},
+      g=>g.moveTo(cx-9,cy).lineTo(cx+9,cy));
+  /* 标签置于幽门正上方独立容器，避免被截断与逐帧累积 */
+  const label=boundaryMode?'幽门括约肌·完全闭合':('幽门括约肌·'+Math.round(gateOpen*100)+'%开合');
+  const t=new PIXI.Text(label,{fontFamily:'"Microsoft YaHei",sans-serif',fontSize:13,
+    fill:col,fontWeight:'700', stroke:0x0d1420, strokeThickness:3});
+  t.position.set(cx, cy-52); t.anchor.set(.5);
+  gateLabel.addChild(t);
+}
+
+/* ---------------- 屏幕空间标注（随视口平移缩放保持指向） ---------------- */
+const annG=new PIXI.Graphics(); screenLayer.addChild(annG);
+let annTexts=[];
+function clearAnn(){ annG.clear(); annTexts.forEach(t=>t.destroy()); annTexts=[]; }
+function drawAnnotation(){
+  clearAnn();
+  if(selectedId<0) return;
+  const p=particles[selectedId];
+  const h=history[stepIndex]||history[history.length-1];
+  const wasActive=h && h.active[selectedId];
+  const sp=viewport.toScreen(p.x,p.y);
+  const res=app.renderer.resolution||1;
+  let lines;
+  if(!wasActive){
+    const ever=p.firstStep>=0 && p.firstStep<=stepIndex;
+    lines=[
+      ['造影粒子 #'+p.id,true,0x67e8f9],
+      [ever?'该时刻：已通过幽门排入十二指肠（已离开视野）':'该时刻：尚未经贲门进入胃腔',false,0xfca5a5]
+    ];
+  }else{
+    const r=regionOf(p);
+    lines=[
+      ['造影粒子 #'+p.id+' · '+(p.duo?'十二指肠段':(p.path===1?'胃大弯路径':'胃小弯路径')),true,0x67e8f9],
+      ['解剖区域：'+r.name,false,0xdbe7f5],
+      ['毗邻器官：'+r.organs.join('、'),false,0xbfe3c9],
+      ['路径进度 s='+(p.duo?'—':(p.s*100).toFixed(1))+'%　瞬时速度 '+Math.hypot(p.vx,p.vy).toFixed(0)+' px/s',false,0x8aa2bd],
+      [boundaryMode?'局部状态：受闭合括约肌阻挡，幽门前堆积':'局部状态：'+(p.s>0.93&&gateOpen<0.3?'括约肌收缩，减速绕行':'随蠕动向幽门推进'),false,0xfcd34d]
+    ];
+  }
+  const boxW=336, lineH=22, pad=12;
+  const boxH=lines.length*lineH+pad*2-6;
+  let bx=clamp(sp.x+26,10,app.renderer.width/res-boxW-10);
+  let by=clamp(sp.y-boxH/2,10,app.renderer.height/res-boxH-10);
+  fill(annG,0x10233a,.94,g=>g.drawRoundedRect(bx,by,boxW,boxH,10));
+  stroke(annG,{width:1.2,color:0x38bdf8,alpha:.8},g=>g.drawRoundedRect(bx,by,boxW,boxH,10));
+  stroke(annG,{width:1.6,color:0x67e8f9,alpha:.95},
+    g=>g.moveTo(sp.x,sp.y).lineTo(bx,by+boxH/2));
+  stroke(annG,{width:2,color:0x67e8f9,alpha:1},g=>g.drawCircle(sp.x,sp.y,P_R+2));
+  lines.forEach((ln,i)=>{
+    const tt=new PIXI.Text(ln[0],{fontFamily:'"Microsoft YaHei","PingFang SC",sans-serif',
+      fontSize:ln[1]?14:12.5, fill:ln[2], fontWeight:ln[1]?'700':'400',
+      stroke:0x0d1420, strokeThickness:3, lineHeight:17});
+    tt.position.set(bx+pad, by+pad+i*lineH);
+    screenLayer.addChild(tt); annTexts.push(tt);
+  });
+}
+
+/* ---------------- 读取面板 ---------------- */
+const $=id=>document.getElementById(id);
+function updateReadouts(t){
+  $('roCap').textContent=cfg.capacity+' mL';
+  $('roGate').textContent=boundaryMode?'闭合 0%':Math.round(gateOpen*100)+'%';
+  const wrap=$('roPressureWrap');
+  $('roPressure').textContent=pressure.toFixed(1)+(pressure>=PRESSURE_CRIT?' 临界!':'');
+  wrap.classList.toggle('warn', pressure>=PRESSURE_CRIT);
+  $('pressureFill').style.width=clamp(pressure/30*100,0,100)+'%';
+  let inside=0; particles.forEach(p=>{if(p.active&&!p.duo)inside++;});
+  $('roInside').textContent=inside;
+  $('roEmptied').textContent=emptied;
+  $('roRate').textContent=t>0.5?(emptied/t*60).toFixed(1):'0.0';
+  $('tlTime').textContent=t.toFixed(1)+' s';
+  $('tlRange').value=stepIndex;
+  $('cutVal').textContent=cutPct+'%';
+}
+
+/* =========================================================================
+ * 主循环
+ * ========================================================================= */
+let acc=0, last=performance.now();
+app.ticker.add(()=>{
+  const now=performance.now();
+  let dt=Math.min((now-last)/1000,0.1); last=now;
+  if(playing){
+    acc+=dt;
+    while(acc>=STEP && stepIndex<MAX_STEPS){
+      acc-=STEP;
+      stepIndex++;
+      simStep(stepIndex);
+      takeSnapshot();
+      if(stepIndex>=MAX_STEPS){
+        playing=false; syncPlayBtn();
+        $('tlNote').textContent='已达 120 s 上限，可回拖查看';
+      }
+    }
+  }
+  const t=stepIndex*STEP;
+  cutX=-560+(cutPct/100)*920;
+  updateMasks(); drawCutFace(); drawParticles(); drawWaves(t); drawGate();
+  drawAnnotation(); updateReadouts(t);
+});
+
+/* =========================================================================
+ * 交互
+ * ========================================================================= */
+function syncPlayBtn(){
+  $('playBtn').textContent=playing?'⏸ 暂停':'▶ 播放';
+  $('playBtn2').textContent=playing?'⏸':'▶';
+}
+function resetSim(){
+  history=[]; stepIndex=0; emptied=0; pressure=3; gateOpen=1; nextSpawnT=0; selectedId=-1;
+  makeParticles(); takeSnapshot();
+  $('tlRange').value=0; $('tlNote').textContent='演示上限 120 s';
+  playing=true; syncPlayBtn();
+}
+function switchState(key){
+  cfg=STATE_CFG[key];
+  document.querySelectorAll('#stateSeg button')
+    .forEach(b=>b.classList.toggle('on',b.dataset.state===key));
+  buildStomach(cfg.scale);
+  $('refNote').textContent=cfg.ref;
+  resetSim();
+}
+document.querySelectorAll('#stateSeg button').forEach(b=>b.onclick=()=>switchState(b.dataset.state));
+$('playBtn').onclick=$('playBtn2').onclick=()=>{
+  if(!playing && stepIndex < history.length-1)
+    history=history.slice(0,stepIndex+1);   // 从历史位置继续：截断未来快照
+  playing=!playing; syncPlayBtn();
+};
+$('resetBtn').onclick=()=>resetSim();
+$('boundaryBtn').onclick=function(){
+  boundaryMode=!boundaryMode;
+  this.classList.toggle('on',boundaryMode);
+  resetSim();
+};
+$('cutRange').oninput=e=>{ cutPct=+e.target.value; };
+$('tlRange').oninput=e=>{
+  playing=false; syncPlayBtn();
+  restoreSnapshot(+e.target.value);
+};
+/* 单击粒子（viewport 的 clicked 仅在未拖拽时触发；粒子坐标即视口世界坐标） */
+viewport.on('clicked',(e)=>{
+  const local=e.world;
+  let best=-1, bd=1e9;
+  for(const p of particles){
+    if(!p.active) continue;
+    const d=Math.hypot(p.x-local.x,p.y-local.y);
+    if(d<bd){bd=d;best=p.id;}
+  }
+  selectedId = bd<=16/cfg.scale+P_R ? best : -1;
+});
+window.addEventListener('resize',()=>{
+  viewport.resize(window.innerWidth,window.innerHeight);
+  frameStomach();
+});
+
+/* ---------------- 启动 ---------------- */
+buildStomach(cfg.scale);
+$('refNote').textContent=cfg.ref;
+makeParticles();
+takeSnapshot();
+frameStomach();
+syncPlayBtn();
+</script>
+</body>
+</html>
