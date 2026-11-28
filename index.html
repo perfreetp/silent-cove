@@ -1,0 +1,679 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>银片走錾工作台</title>
+<script src="https://cdn.jsdelivr.net/npm/pixi.js@7.4.3/dist/pixi.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi-viewport@4.38.0/dist/viewport.min.js"></script>
+<style>
+  :root{
+    --bg:#16191e; --panel:rgba(28,32,39,.92); --line:#3a4150;
+    --gold:#c9a86a; --ink:#d7dce4; --dim:#8b94a3; --accent:#6ea8fe;
+    --warn:#e06c5a; --ok:#7fc48d;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);
+    font-family:"Microsoft YaHei","PingFang SC","Segoe UI",sans-serif;color:var(--ink);font-size:13px}
+  #stage{position:fixed;inset:0}
+  #stage canvas{position:absolute;inset:0}
+  #overlay{pointer-events:none}
+  .panel{position:fixed;background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    backdrop-filter:blur(6px);box-shadow:0 6px 24px rgba(0,0,0,.35);z-index:10}
+  #info{top:14px;left:14px;width:300px;padding:12px 14px}
+  #info h1{margin:0 0 6px;font-size:15px;color:var(--gold);letter-spacing:1px}
+  #info p{margin:4px 0;line-height:1.55;color:var(--dim)}
+  #info b{color:var(--ink);font-weight:600}
+  #formula{margin-top:8px;padding:8px 10px;background:rgba(110,168,254,.08);border:1px solid rgba(110,168,254,.25);
+    border-radius:8px;font-family:Consolas,monospace;font-size:12px;color:#a9c6ff;line-height:1.6}
+  #readout{top:14px;right:14px;width:248px;padding:12px 14px}
+  #readout h2{margin:0 0 8px;font-size:13px;color:var(--gold)}
+  .row{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed rgba(255,255,255,.06)}
+  .row span:first-child{color:var(--dim)}
+  .row span:last-child{font-family:Consolas,monospace;color:var(--ink)}
+  #stateBadge{display:inline-block;margin-top:8px;padding:3px 10px;border-radius:20px;font-size:12px;
+    border:1px solid var(--line);color:var(--dim)}
+  #stateBadge.s-slide{color:#8fc1ff;border-color:#3d5d8c;background:rgba(110,168,254,.12)}
+  #stateBadge.s-band{color:#e8c98a;border-color:#8c7340;background:rgba(201,168,106,.12)}
+  #stateBadge.s-jam{color:#ff9d8f;border-color:#8c3d33;background:rgba(224,108,90,.16);
+    animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.55}}
+  #timeline{left:50%;bottom:14px;transform:translateX(-50%);width:min(860px,calc(100vw - 40px));
+    padding:10px 16px 12px;display:flex;flex-direction:column;gap:8px}
+  .tl-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  button{background:#262c36;color:var(--ink);border:1px solid var(--line);border-radius:7px;
+    padding:5px 12px;cursor:pointer;font-size:12px;font-family:inherit}
+  button:hover{border-color:var(--gold);color:var(--gold)}
+  button.active{background:rgba(201,168,106,.18);border-color:var(--gold);color:var(--gold)}
+  input[type=range]{flex:1;accent-color:var(--gold);height:18px;cursor:pointer}
+  #frameLabel{font-family:Consolas,monospace;color:var(--dim);min-width:96px;text-align:right}
+  .tl-bottom{display:flex;align-items:center;gap:14px;flex-wrap:wrap;color:var(--dim)}
+  .tl-bottom label{display:flex;align-items:center;gap:5px;cursor:pointer}
+  #dev{font-family:Consolas,monospace}
+  #dev.ok{color:var(--ok)} #dev.bad{color:var(--warn)}
+  #hint{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9;
+    color:var(--dim);font-size:12px;background:rgba(28,32,39,.75);padding:5px 14px;border-radius:20px;
+    border:1px solid var(--line);pointer-events:none}
+  #cdnErr{position:fixed;inset:0;display:none;align-items:center;justify-content:center;
+    background:var(--bg);z-index:99;color:var(--warn);font-size:15px;text-align:center;padding:30px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="overlay"></canvas>
+</div>
+
+<div id="hint">滚轮缩放 · 空白处拖动平移 · 按住錾子拖动刻线（靠近錾尖即可抓住）</div>
+
+<div class="panel" id="info">
+  <h1>银片走錾 · 錾刻模拟台</h1>
+  <p>银片固定在胶板上，表面是<b>拓片过稿的缠枝纹</b>墨线。拖动走錾，錾尖按鼠标轨迹推进，Canvas 2D 实时落錾痕。</p>
+  <p>① <b>已刻线段 = 障碍</b>：錾尖（半径 r=14）靠近时按法线挤出，沿切线滑开，不会穿过。</p>
+  <p>② <b>收边带（宽 110）</b>：压入后阻力按推进方向与边缘外法线的夹角 θ 实时衰减，非固定减速。</p>
+  <p>③ <b>窄缝</b>：左侧纹样两条已刻线间距 28，恰好等于錾宽（2r）。沿引导线推入，錾子会被两侧同时挤住，停在缝口。</p>
+  <div id="formula">
+    收边带衰减（逐子步实算）：<br>
+    c = max(v̂·n̂, 0)　（朝边缘外的分量）<br>
+    v′ = v · [ 1 − 0.9 · (d / B) · c² ]<br>
+    d=入带深度　B=带宽110　θ=夹角
+  </div>
+</div>
+
+<div class="panel" id="readout">
+  <h2>实时力学读数</h2>
+  <div class="row"><span>錾尖位置</span><span id="rPos">—</span></div>
+  <div class="row"><span>速度系数 k</span><span id="rFactor">1.000</span></div>
+  <div class="row"><span>夹角 θ</span><span id="rTheta">—</span></div>
+  <div class="row"><span>入带深度 d</span><span id="rDepth">0.0</span></div>
+  <div class="row"><span>碰撞接触数</span><span id="rContact">0</span></div>
+  <div class="row"><span>本帧滑移偏移</span><span id="rOffset">(0, 0)</span></div>
+  <div class="row"><span>重放轨迹偏差</span><span id="dev" class="ok">0.00 px</span></div>
+  <div id="stateBadge">自由推进</div>
+</div>
+
+<div class="panel" id="timeline">
+  <div class="tl-top">
+    <button id="btnPlay">▶ 播放 / 重放</button>
+    <button id="btnStart">⏮ 回到起点</button>
+    <button id="btnStep">⏭ 单步重放</button>
+    <button id="btnReset">↺ 清空錾痕</button>
+    <input type="range" id="slider" min="0" max="0" value="0" step="1">
+    <span id="frameLabel">帧 0 / 0</span>
+  </div>
+  <div class="tl-bottom">
+    <span>工具模式：</span>
+    <button class="mode active" data-mode="smart">智能（抓錾子刻线 / 抓空白平移）</button>
+    <button class="mode" data-mode="chisel">錾刻（所有拖动都走錾）</button>
+    <button class="mode" data-mode="pan">平移（仅浏览）</button>
+    <label><input type="checkbox" id="chkDebug"> 调试：法线 / 偏移向量 / 錾尖包络</label>
+  </div>
+</div>
+
+<div id="cdnErr">PixiJS / pixi-viewport 从 CDN 加载失败，请检查网络后刷新。</div>
+
+<script>
+'use strict';
+if(!window.PIXI || !(window.pixi_viewport && pixi_viewport.Viewport)){ document.getElementById('cdnErr').style.display='flex'; throw new Error('lib missing'); }
+const Viewport = pixi_viewport.Viewport;
+
+/* ============ 全局常量（世界坐标，单位 px） ============ */
+const PLATE = { x:120, y:110, w:1400, h:1000 };          // 银片外框
+const BOARD = { x:55,  y:55,  w:1530, h:1110 };          // 胶板
+const BAND  = 110;                                        // 收边带宽度
+const R     = 14;                                         // 錾尖半径
+const SKIN  = 0.75;                                       // 接触容差（真实錾子有公差，零间隙缝即卡死）
+const CONTACT = R + SKIN;                                 // 触发接触的距离 14.75
+const CHISEL_W = 2 * R;                                   // 錾宽 28
+const START = { x:444, y:860 };                           // 錾子起始位（窄缝引导线上）
+const SUB   = 8;                                          // 每个采样的最大子步长，防穿透
+
+const clamp = (v,a,b)=> v<a?a : v>b?b : v;
+const hyp = Math.hypot;
+
+/* ============ 纹样几何：缠枝纹（贝塞尔采样成折线） ============ */
+function cubic(p0,p1,p2,p3,n){
+  const pts=[];
+  for(let i=0;i<=n;i++){
+    const t=i/n, u=1-t;
+    pts.push({
+      x:u*u*u*p0.x+3*u*u*t*p1.x+3*u*t*t*p2.x+t*t*t*p3.x,
+      y:u*u*u*p0.y+3*u*u*t*p1.y+3*u*t*t*p2.y+t*t*t*p3.y
+    });
+  }
+  return pts;
+}
+function spiral(cx,cy,r0,turns,dir,n){
+  const pts=[];
+  for(let i=0;i<=n;i++){
+    const t=i/n, a=t*turns*Math.PI*2*dir, r=r0*(1-t*0.82);
+    pts.push({x:cx+Math.cos(a)*r, y:cy+Math.sin(a)*r});
+  }
+  return pts;
+}
+function toSegs(pts){ const out=[]; for(let i=1;i<pts.length;i++) out.push({a:pts[i-1],b:pts[i]}); return out; }
+
+// —— 窄缝：同一条纹样的两段已刻竖线，间距 = 錾宽 28 ——
+const WALL_L = { a:{x:430,y:360}, b:{x:430,y:600} };
+const WALL_R = { a:{x:458,y:360}, b:{x:458,y:600} };
+// —— 另一条预先刻好的弧形缠枝（兼作滑移障碍演示） ——
+const preCurve = cubic({x:620,y:300},{x:820,y:255},{x:880,y:430},{x:1060,y:385}, 24);
+const PRE_OBS = [ WALL_L, WALL_R, ...toSegs(preCurve) ];
+
+// 过稿墨线（纯视觉，不是障碍；刻过之后才成为障碍）
+const INK = [
+  // 窄缝引导线 + 尾部卷草
+  [{x:444,y:905},{x:444,y:612}],
+  cubic({x:444,y:905},{x:410,y:935},{x:372,y:948},{x:345,y:928}, 18),
+  // 右侧缠枝主藤蔓
+  cubic({x:600,y:930},{x:780,y:820},{x:700,y:690},{x:900,y:600}, 26),
+  cubic({x:900,y:600},{x:1050,y:530},{x:1010,y:420},{x:1180,y:380}, 26),
+  cubic({x:1180,y:380},{x:1330,y:345},{x:1380,y:470},{x:1280,y:540}, 22),
+  cubic({x:600,y:760},{x:760,y:700},{x:820,y:820},{x:980,y:780}, 24),
+  spiral(1180,800,95,2.1,1,60),
+  spiral(980,300,64,1.8,-1,48),
+  cubic({x:1230,y:930},{x:1330,y:860},{x:1400,y:900},{x:1420,y:820}, 20),
+];
+// 叶片（装饰）
+const LEAVES = [
+  [760,760,-0.6],[880,625,0.5],[1080,470,-0.4],[1240,420,0.9],
+  [760,740,2.4],[1150,760,-1.1],[1300,880,0.3],[680,860,0.8]
+];
+
+/* ============ Pixi 场景 ============ */
+const dpr = Math.min(window.devicePixelRatio||1, 2);
+const app = new PIXI.Application({
+  resizeTo: window, antialias:true, resolution:dpr, autoDensity:true,
+  background: 0x16191e
+});
+document.getElementById('stage').appendChild(app.view);
+
+const viewport = new Viewport({
+  screenWidth: innerWidth, screenHeight: innerHeight,
+  worldWidth: BOARD.x*2+BOARD.w, worldHeight: BOARD.y*2+BOARD.h,
+  events: app.renderer.events
+});
+app.stage.addChild(viewport);
+viewport.drag({}).wheel({}).pinch({}).decelerate({});
+viewport.clampZoom({minScale:0.3, maxScale:4});
+// 不用 clamp underflow：它会在世界小于屏幕时强制居中并锁死 corner，覆盖 moveCenter。
+// 改为显式贴合：取覆盖整屏的最小缩放（不留空边），再把银片中心放到屏幕中央。
+viewport.fit(true);
+viewport.setZoom(Math.max(0.85, viewport.scale.x));
+viewport.moveCenter(PLATE.x+PLATE.w/2, PLATE.y+PLATE.h/2);
+
+// —— 程序化贴图：胶板 / 银片拉丝 ——
+function makeBoardTexture(){
+  const c=document.createElement('canvas'); c.width=c.height=512;
+  const g=c.getContext('2d');
+  const lg=g.createLinearGradient(0,0,512,512);
+  lg.addColorStop(0,'#3a2c20'); lg.addColorStop(.5,'#241a12'); lg.addColorStop(1,'#43321f');
+  g.fillStyle=lg; g.fillRect(0,0,512,512);
+  for(let i=0;i<2600;i++){ g.fillStyle=`rgba(0,0,0,${Math.random()*.12})`;
+    g.fillRect(Math.random()*512,Math.random()*512,2,2); }
+  return PIXI.Texture.from(c);
+}
+function makeSilverTexture(){
+  const c=document.createElement('canvas'); c.width=640; c.height=460;
+  const g=c.getContext('2d');
+  const lg=g.createLinearGradient(0,0,640,460);
+  lg.addColorStop(0,'#f6f8fa'); lg.addColorStop(.45,'#c7cdd6');
+  lg.addColorStop(.7,'#e9edf2'); lg.addColorStop(1,'#b9c0ca');
+  g.fillStyle=lg; g.fillRect(0,0,640,460);
+  // 拉丝纹
+  for(let y=0;y<460;y+=2){
+    g.strokeStyle=`rgba(${Math.random()>.5?255:90},${Math.random()>.5?255:90},${Math.random()>.5?255:90},${Math.random()*.06})`;
+    g.beginPath(); g.moveTo(0,y+Math.random()); g.lineTo(640,y+Math.random()); g.stroke();
+  }
+  for(let i=0;i<1500;i++){ g.fillStyle=`rgba(60,70,80,${Math.random()*.05})`;
+    g.fillRect(Math.random()*640,Math.random()*460,1.5,1.5); }
+  return PIXI.Texture.from(c);
+}
+
+const scene = new PIXI.Container(); viewport.addChild(scene);
+
+// 胶板
+const boardG = new PIXI.Graphics();
+boardG.beginFill(0x000000,.35).drawRoundedRect(BOARD.x+10,BOARD.y+14,BOARD.w,BOARD.h,18).endFill();
+boardG.beginTextureFill({texture:makeBoardTexture()}).drawRoundedRect(BOARD.x,BOARD.y,BOARD.w,BOARD.h,18).endFill();
+scene.addChild(boardG);
+
+// 银片
+const silver = new PIXI.Graphics();
+silver.beginTextureFill({texture:makeSilverTexture()})
+      .drawRoundedRect(PLATE.x,PLATE.y,PLATE.w,PLATE.h,10).endFill();
+silver.lineStyle(2,0x7e8691,1).drawRoundedRect(PLATE.x,PLATE.y,PLATE.w,PLATE.h,10);
+scene.addChild(silver);
+
+// 收边带：内缩一圈暖色半透明 + 虚线内界
+const bandG = new PIXI.Graphics();
+bandG.beginFill(0xc9a86a,.075).drawRoundedRect(PLATE.x,PLATE.y,PLATE.w,PLATE.h,10).endFill();
+bandG.lineStyle({width:2,color:0xc9a86a,alpha:.85});
+const bx=PLATE.x+BAND, by=PLATE.y+BAND, bw=PLATE.w-2*BAND, bh=PLATE.h-2*BAND;
+bandG.drawRoundedRect(bx,by,bw,bh,6);
+// 虚线手工描
+bandG.lineStyle({width:1.5,color:0xc9a86a,alpha:.7});
+for(let x=bx;x<bx+bw;x+=14){ bandG.moveTo(x,by).lineTo(Math.min(x+7,bx+bw),by);
+  bandG.moveTo(x,by+bh).lineTo(Math.min(x+7,bx+bw),by+bh); }
+scene.addChild(bandG);
+
+function label(txt,x,y,size=13,color=0x8b94a3,anchor=0){
+  const t=new PIXI.Text(txt,{fontFamily:'"Microsoft YaHei","PingFang SC",sans-serif',
+    fontSize:size,fill:color,stroke:0x16191e,strokeThickness:3});
+  t.position.set(x,y); t.anchor.set(anchor,0); scene.addChild(t); return t;
+}
+label('收边带（阻力区，宽110）', PLATE.x+18, PLATE.y+10, 14, 0xc9a86a);
+label('银片 · 拓片过稿缠枝纹', PLATE.x+PLATE.w-260, PLATE.y+12, 14, 0x6a7482);
+
+// 过稿墨线
+const inkG = new PIXI.Graphics();
+for(const poly of INK){
+  inkG.lineStyle({width:6,color:0x3d5273,alpha:.12});
+  inkG.moveTo(poly[0].x,poly[0].y);
+  for(let i=1;i<poly.length;i++) inkG.lineTo(poly[i].x,poly[i].y);
+  inkG.lineStyle({width:2.6,color:0x46608a,alpha:.62});
+  inkG.moveTo(poly[0].x,poly[0].y);
+  for(let i=1;i<poly.length;i++) inkG.lineTo(poly[i].x,poly[i].y);
+}
+// 叶片（PIXI.Graphics 无 save/restore，用旋转矩阵直接算椭圆路径）
+inkG.lineStyle({width:2,color:0x46608a,alpha:.55});
+for(const [cx,cy,rot] of LEAVES){
+  const cr=Math.cos(rot), sr=Math.sin(rot);
+  inkG.moveTo(cx+20*cr, cy+20*sr);
+  for(let a=0;a<=Math.PI*2+0.01;a+=Math.PI/14){
+    const lx=20*Math.cos(a), ly=8*Math.sin(a);
+    inkG.lineTo(cx+lx*cr-ly*sr, cy+lx*sr+ly*cr);
+  }
+}
+scene.addChild(inkG);
+
+// 已刻线槽（深色槽 + 高光唇）
+const grooveG = new PIXI.Graphics();
+function drawGroove(seg){
+  grooveG.lineStyle({width:9,color:0x565d66,alpha:.9}).moveTo(seg.a.x,seg.a.y).lineTo(seg.b.x,seg.b.y);
+  grooveG.lineStyle({width:4,color:0x2b2f35,alpha:1}).moveTo(seg.a.x,seg.a.y).lineTo(seg.b.x,seg.b.y);
+  grooveG.lineStyle({width:1.2,color:0xffffff,alpha:.4}).moveTo(seg.a.x-1.6,seg.a.y-1.6).lineTo(seg.b.x-1.6,seg.b.y-1.6);
+}
+for(const s of PRE_OBS) drawGroove(s);
+scene.addChild(grooveG);
+
+// 窄缝尺寸标注
+const dimG = new PIXI.Graphics();
+dimG.lineStyle({width:1.4,color:0xe06c5a,alpha:.9});
+const dy=336;
+dimG.moveTo(WALL_L.a.x,dy-8).lineTo(WALL_L.a.x,dy+8);
+dimG.moveTo(WALL_R.a.x,dy-8).lineTo(WALL_R.a.x,dy+8);
+dimG.moveTo(WALL_L.a.x,dy).lineTo(WALL_R.a.x,dy);
+dimG.moveTo(444,600).lineTo(444,612);
+scene.addChild(dimG);
+label('缝宽 28 = 錾宽（2r），零间隙 → 挤死', 470, 326, 13, 0xe06c5a);
+label('沿引导线向上推 →', 466, 640, 13, 0xe06c5a);
+
+/* ============ 走錾精灵（錾尖在原点，錾身朝 -y） ============ */
+const chisel = new PIXI.Container();
+const shadow = new PIXI.Graphics();
+shadow.beginFill(0x000000,.28).drawEllipse(4,6,20,9).endFill();
+shadow.position.set(2,2); chisel.addChild(shadow);
+const body = new PIXI.Graphics();
+// 錾身（钢）
+body.beginFill(0x9aa3ad).lineStyle(1,0x5c646d)
+  .drawPolygon([-7,-66, 7,-66, 9,-18, 6,0, -6,0, -9,-18]).endFill();
+// 錾刃口
+body.beginFill(0xe8edf3).lineStyle(1,0x6b737d).drawRect(-6,-3,12,5).endFill();
+// 铜箍
+body.beginFill(0xb08a4e).lineStyle(1,0x7d5f33).drawRoundedRect(-9,-70,18,10,3).endFill();
+// 木柄
+body.beginFill(0x6e4a2f).lineStyle(1,0x432d1b).drawRoundedRect(-8,-118,16,50,7).endFill();
+body.beginFill(0x8a603d).drawRoundedRect(-5,-115,4,44,3).endFill();
+chisel.addChild(body);
+// 受压红光（挤住时显形）
+const jamGlow = new PIXI.Graphics();
+jamGlow.beginFill(0xe06c5a,.35).drawCircle(0,0,R+8).endFill();
+jamGlow.alpha=0; chisel.addChild(jamGlow);
+scene.addChild(chisel);
+chisel.position.set(START.x, START.y);
+
+/* ============ Canvas 2D 錾痕覆盖层（与 viewport 变换同步） ============ */
+const ov = document.getElementById('overlay');
+const octx = ov.getContext('2d');
+function syncOverlaySize(){
+  ov.width = innerWidth*dpr; ov.height = innerHeight*dpr;
+  ov.style.width = innerWidth+'px'; ov.style.height = innerHeight+'px';
+}
+syncOverlaySize();
+
+/* ============ 仿真状态与历史帧 ============
+   帧结构 {tx,ty 原始鼠标目标, px,py 解析后錾尖, ox,oy 滑移偏移,
+           factor,theta,depth,contacts,jammed,angle, pts[] 子步轨迹 } */
+const sim = { pos:{...START}, angle:-Math.PI/2, trailSegs:[] };
+let frames = [ seedFrame() ], cursor = 0, maxDev = 0;
+function seedFrame(){
+  return {tx:START.x,ty:START.y,px:START.x,py:START.y,ox:0,oy:0,
+    factor:1,theta:0,depth:0,contacts:0,jammed:false,angle:-Math.PI/2,pts:[{...START}]};
+}
+function activeObs(){
+  // 碰撞障碍 = 静态预设（窄缝双墙、预刻弧藤，始终全量）+ 较早的自身刻痕。
+  // 最近 3 段自身刻痕排除：錾子在自己刚刻出的槽里进退自由，
+  // 否则上一段刻线的圆形端帽会在錾尖回退/滑移时形成对冲法线，造成假楔死。
+  const cut = Math.max(0, sim.trailSegs.length-3);
+  return PRE_OBS.concat(sim.trailSegs.slice(0,cut));
+}
+function edgeInfo(p){
+  const l=p.x-PLATE.x, r=PLATE.x+PLATE.w-p.x, t=p.y-PLATE.y, b=PLATE.y+PLATE.h-p.y;
+  let d=l,nx=-1,ny=0;
+  if(r<d){d=r;nx=1;ny=0;}
+  if(t<d){d=t;nx=0;ny=-1;}
+  if(b<d){d=b;nx=0;ny=1;}
+  return {d,nx,ny};
+}
+function segClosest(s,p){
+  const vx=s.b.x-s.a.x, vy=s.b.y-s.a.y, L2=vx*vx+vy*vy;
+  let t = L2? ((p.x-s.a.x)*vx+(p.y-s.a.y)*vy)/L2 : 0;
+  t=clamp(t,0,1);
+  return {x:s.a.x+vx*t, y:s.a.y+vy*t, t, dx:vy, dy:-vx};
+}
+function contactsAt(p, obs){
+  const out=[];
+  for(const s of obs){
+    const q=segClosest(s,p);
+    let dx=p.x-q.x, dy=p.y-q.y, d=hyp(dx,dy);
+    if(d < CONTACT){
+      let nx,ny;
+      if(d>1e-6){nx=dx/d;ny=dy/d;}
+      else{ const sl=hyp(q.dx,q.dy)||1; nx=q.dx/sl; ny=q.dy/sl; }
+      // 线段中点方向（判断挤压是否“往缝深处去”）
+      const inx=(s.a.x+s.b.x)/2-q.x, iny=(s.a.y+s.b.y)/2-q.y, il=hyp(inx,iny)||1;
+      out.push({nx,ny,pen:CONTACT-d,qx:q.x,qy:q.y,inx:inx/il,iny:iny/il});
+    }
+  }
+  return out;
+}
+function hasOpposingJam(con, ux, uy){
+  for(let i=0;i<con.length;i++) for(let j=i+1;j<con.length;j++){
+    const a=con[i], b=con[j];
+    if(a.nx*b.nx+a.ny*b.ny < -0.75){
+      // 法线对冲，且推进方向指向障碍线段深处 → 楔死；向外退刀不锁死
+      if(ux*a.inx+uy*a.iny > 0.25 || ux*b.inx+uy*b.iny > 0.25) return true;
+    }
+  }
+  return false;
+}
+
+/* —— 核心：一次鼠标采样 → 若干 ≤8px 子步，返回一帧 —— */
+function simStep(target){
+  const sx=sim.pos.x, sy=sim.pos.y;
+  if(hyp(target.x-sx,target.y-sy) < 0.5) return null;
+  // 初始推进方向（用于本帧錾身朝向与首次夹角读数）
+  const iDx=target.x-sx, iDy=target.y-sy, iDist=hyp(iDx,iDy);
+  const u0x=iDx/iDist, u0y=iDy/iDist;
+  const pts=[{x:sx,y:sy}];
+  const obsSnapshot = activeObs();   // 本步碰撞只针对进入前已存在的障碍，冻结
+  let jammed=false, maxContact=0, factorMin=1, depthMax=0,
+      thetaFirst=Math.acos(clamp(u0x*edgeInfo(sim.pos).nx+u0y*edgeInfo(sim.pos).ny,-1,1));
+  const contactDump=[];
+  let ux=u0x, uy=u0y, guard=0;
+
+  // 每个子步都从"当前位置"重新看向目标：衰减/滑移会让实际落点偏离请求轨迹，
+  // 若沿用初始固定方向盲走，錾尖会冲过目标后在下一帧 180° 反向弹跳。
+  while(guard++ < 256){
+    const rx=target.x-sim.pos.x, ry=target.y-sim.pos.y;
+    const remain=hyp(rx,ry);
+    if(remain < 0.5) break;
+    ux=rx/remain; uy=ry/remain;                       // 方向逐子步刷新，永不越过目标
+    const dl=Math.min(SUB, remain);
+    const e=edgeInfo(sim.pos);
+    let factor=1, depth=0;
+    if(e.d < BAND){
+      depth=BAND-e.d;
+      // n̂ 为板边外法线；压向板边（朝外）时 v̂·n̂>0，切向移动点积为 0。
+      // 只有"往外顶"的分量受阻力，沿带切向走不衰减 —— 夹角逐子步实算。
+      const c=Math.max(0, ux*e.nx+uy*e.ny);
+      factor=1 - 0.9*(depth/BAND)*c*c;
+    }
+    factorMin=Math.min(factorMin, factor); depthMax=Math.max(depthMax, depth);
+    let vx=ux*dl*factor, vy=uy*dl*factor;
+    const prev={x:sim.pos.x,y:sim.pos.y};
+    let con=[], jam=false;
+
+    for(let it=0; it<6; it++){
+      let cx=clamp(sim.pos.x+vx, PLATE.x+R, PLATE.x+PLATE.w-R);
+      let cy=clamp(sim.pos.y+vy, PLATE.y+R, PLATE.y+PLATE.h-R);
+      con=contactsAt({x:cx,y:cy}, obsSnapshot);
+      if(con.length===0){
+        // 无接触：候选位置直接接受并结束本子步，绝不能重复叠加速度
+        sim.pos.x=cx; sim.pos.y=cy; break;
+      }
+      let px=0,py=0;
+      for(const ct of con){ px+=ct.nx*ct.pen; py+=ct.ny*ct.pen; }
+      cx+=px; cy+=py;
+      sim.pos.x=cx; sim.pos.y=cy;
+      jam=hasOpposingJam(con,ux,uy);
+      if(jam) break;
+      // 滑移动力学：抠掉楔入法线方向的速度分量，保留切向 → 沿切线滑开
+      for(const ct of con){
+        const dot=vx*ct.nx+vy*ct.ny;
+        if(dot<0){ vx-=ct.nx*dot; vy-=ct.ny*dot; }
+      }
+      if(hyp(vx,vy)<1e-4) break;
+    }
+
+    if(jam){
+      // 仍被两侧对冲法线夹住 → 本子步拒绝推进，錾尖停在缝口
+      sim.pos.x=prev.x; sim.pos.y=prev.y; jammed=true;
+      if(contactDump.length<8) for(const c of con) contactDump.push(c);
+      break;
+    }
+    const moved=hyp(sim.pos.x-prev.x, sim.pos.y-prev.y);
+    if(moved>0.4){
+      sim.trailSegs.push({a:prev,b:{x:sim.pos.x,y:sim.pos.y}});
+      pts.push({x:sim.pos.x,y:sim.pos.y});
+    }
+    maxContact=Math.max(maxContact, con.length);
+    if(contactDump.length<8) for(const c of con) contactDump.push(c);
+    // 若本子步几乎没动（被障碍/边界完全挡住且未判定 jam），避免死循环
+    if(moved < 0.05) break;
+  }
+
+  sim.angle=Math.atan2(u0y,u0x);
+  // 只返回帧，不写历史：实时拖动由调用方 push，重放由调用方覆盖同一时刻
+  return {
+    tx:target.x, ty:target.y,
+    px:sim.pos.x, py:sim.pos.y,
+    ox:sim.pos.x-target.x, oy:sim.pos.y-target.y,
+    factor:factorMin, theta:thetaFirst, depth:depthMax,
+    contacts:maxContact, jammed,
+    angle:sim.angle, pts, contactDump
+  };
+}
+
+/* ============ 时间轴：回滚 / 确定性重放 ============ */
+function rebuildState(toIdx){
+  sim.pos={x:frames[toIdx].px, y:frames[toIdx].py};
+  sim.angle=frames[toIdx].angle;
+  sim.trailSegs=[];
+  for(let i=0;i<=toIdx;i++){
+    const p=frames[i].pts;
+    for(let k=1;k<p.length;k++) sim.trailSegs.push({a:p[k-1],b:p[k]});
+  }
+  cursor=toIdx;
+}
+function scrubTo(i){
+  playing=false; updatePlayBtn();
+  rebuildState(i);
+  refresh();
+}
+function replayOne(){
+  const i=cursor+1;
+  if(i>=frames.length) return false;
+  const old=frames[i];
+  const nf=simStep({x:old.tx,y:old.ty});       // 用录制的原始输入重跑同一套物理
+  if(nf){
+    frames[i]=nf; frames.length=i+1; cursor=i; // 覆盖该时刻，保持时间轴长度不变
+    maxDev=Math.max(maxDev, hyp(nf.px-old.px, nf.py-old.py));
+  }
+  return !!nf;
+}
+function replayTo(targetIdx){
+  while(cursor<targetIdx){ if(!replayOne()) break; }
+  refresh();
+}
+function truncateFuture(){
+  frames.length=cursor+1; maxDev=0;
+}
+
+/* ============ 渲染：2D 錾痕 + 调试层 ============ */
+function redrawOverlay(){
+  octx.setTransform(1,0,0,1,0,0);
+  octx.clearRect(0,0,ov.width,ov.height);
+  const s=viewport.scale.x, o=viewport.toScreen(0,0);
+  octx.setTransform(dpr*s,0,0,dpr*s,dpr*o.x,dpr*o.y);
+  octx.lineCap='round'; octx.lineJoin='round';
+
+  // 錾痕：逐帧折线，挤死帧画红色
+  for(let i=0;i<=cursor;i++){
+    const f=frames[i], p=f.pts;
+    if(p.length<2) continue;
+    octx.beginPath(); octx.moveTo(p[0].x,p[0].y);
+    for(let k=1;k<p.length;k++) octx.lineTo(p[k].x,p[k].y);
+    octx.strokeStyle=f.jammed ? 'rgba(224,108,90,.95)' : 'rgba(58,62,68,.95)';
+    octx.lineWidth=9; octx.stroke();
+    octx.strokeStyle=f.jammed ? 'rgba(255,180,170,.8)' : 'rgba(235,238,242,.55)';
+    octx.lineWidth=2.2; octx.stroke();
+  }
+
+  if(document.getElementById('chkDebug').checked && cursor>=0){
+    const f=frames[cursor];
+    // 錾尖包络圆
+    octx.setLineDash([6,5]);
+    octx.strokeStyle='rgba(127,196,141,.9)'; octx.lineWidth=1.4;
+    octx.beginPath(); octx.arc(f.px,f.py,CONTACT,0,Math.PI*2); octx.stroke();
+    octx.setLineDash([]);
+    // 原始目标点
+    octx.fillStyle='rgba(110,168,254,.95)';
+    octx.beginPath(); octx.arc(f.tx,f.ty,4,0,Math.PI*2); octx.fill();
+    // 偏移向量（目标 → 实际錾尖）
+    octx.strokeStyle='rgba(232,201,138,.95)'; octx.lineWidth=2;
+    octx.beginPath(); octx.moveTo(f.tx,f.ty); octx.lineTo(f.px,f.py); octx.stroke();
+    // 接触法线
+    for(const c of (f.contactDump||[])){
+      octx.strokeStyle='rgba(224,108,90,.95)'; octx.lineWidth=1.6;
+      octx.beginPath(); octx.moveTo(c.qx,c.qy);
+      octx.lineTo(c.qx+c.nx*30, c.qy+c.ny*30); octx.stroke();
+      octx.fillStyle='rgba(224,108,90,1)';
+      octx.beginPath(); octx.arc(c.qx,c.qy,2.6,0,Math.PI*2); octx.fill();
+    }
+  }
+}
+function updateChisel(){
+  const f=frames[cursor];
+  chisel.position.set(f.px,f.py);
+  const lean=(1-f.factor)*0.45;                       // 收边带阻力越大，錾身越向后仰
+  chisel.rotation=f.angle+Math.PI/2 + lean;
+  jamGlow.alpha = f.jammed ? .9 : Math.max(0,(f.factor-1)/-0.9)*.5;
+}
+function updateReadout(){
+  const f=frames[cursor];
+  document.getElementById('rPos').textContent=`(${f.px.toFixed(1)}, ${f.py.toFixed(1)})`;
+  document.getElementById('rFactor').textContent=f.factor.toFixed(3);
+  document.getElementById('rTheta').textContent=(f.theta*180/Math.PI).toFixed(1)+'°';
+  document.getElementById('rDepth').textContent=f.depth.toFixed(1);
+  document.getElementById('rContact').textContent=f.contacts;
+  document.getElementById('rOffset').textContent=`(${f.ox.toFixed(1)}, ${f.oy.toFixed(1)})`;
+  const dev=document.getElementById('dev');
+  dev.textContent=maxDev.toFixed(2)+' px';
+  dev.className = maxDev < 0.01 ? 'ok' : 'bad';
+  const badge=document.getElementById('stateBadge');
+  badge.className='';
+  if(f.jammed){ badge.classList.add('s-jam'); badge.textContent='窄缝挤住 · 楔死停推'; }
+  else if(f.factor<0.999){ badge.classList.add('s-band'); badge.textContent='收边带阻力 · 夹角衰减中'; }
+  else if(f.contacts>0){ badge.classList.add('s-slide'); badge.textContent='障碍接触 · 切线滑移'; }
+  else { badge.textContent='自由推进'; }
+  const sl=document.getElementById('slider');
+  sl.max=frames.length-1; sl.value=cursor;
+  document.getElementById('frameLabel').textContent=`帧 ${cursor} / ${frames.length-1}`;
+}
+function refresh(){ redrawOverlay(); updateChisel(); updateReadout(); }
+
+viewport.on('frame-end', redrawOverlay);
+
+/* ============ 交互：抓錾子 vs 平移 ============ */
+let mode='smart', dragging=false, playing=false;
+document.querySelectorAll('.mode').forEach(b=>{
+  b.onclick=()=>{
+    mode=b.dataset.mode;
+    document.querySelectorAll('.mode').forEach(x=>x.classList.toggle('active',x===b));
+  };
+});
+function grabChisel(wp){
+  if(mode==='pan') return false;
+  if(mode==='chisel') return true;
+  return hyp(wp.x-sim.pos.x, wp.y-sim.pos.y) < 52;
+}
+viewport.eventMode='static';
+// 全部走原生事件（捕获阶段），先于 PIXI/viewport 输入系统：
+// 抓住錾子时暂停 drag 插件 → viewport 不平移；空白处不暂停 → 平移照常。
+// 坐标直接用原生 offsetX/Y 经 viewport.toWorld 换算，不受插件内部 last 污染。
+const dragPlugin = viewport.plugins.get('drag');
+app.view.addEventListener('pointerdown', ev=>{
+  const wp=viewport.toWorld(ev.offsetX, ev.offsetY);
+  if(grabChisel(wp)){
+    dragging=true;
+    if(dragPlugin){ dragPlugin.paused=true; dragPlugin.last=null; dragPlugin.moved=false; dragPlugin.current=-1; }
+    if(cursor < frames.length-1) truncateFuture();
+  }
+}, true);
+app.view.addEventListener('pointermove', ev=>{
+  if(!dragging) return;
+  const wp=viewport.toWorld(ev.offsetX, ev.offsetY);
+  wp.x=clamp(wp.x, PLATE.x+R, PLATE.x+PLATE.w-R);
+  wp.y=clamp(wp.y, PLATE.y+R, PLATE.y+PLATE.h-R);
+  const f=simStep(wp);
+  if(f){ frames.push(f); cursor=frames.length-1; }
+  refresh();
+}, true);
+function endDrag(){
+  if(!dragging) return;
+  dragging=false;
+  if(dragPlugin) dragPlugin.paused=false;
+}
+app.view.addEventListener('pointerup', endDrag, true);
+app.view.addEventListener('pointercancel', endDrag, true);
+window.addEventListener('pointerup', endDrag, true);   // pointerupoutside 兜底
+
+/* ============ 时间条与按钮 ============ */
+const slider=document.getElementById('slider');
+slider.addEventListener('input',()=>{
+  const idx=parseInt(slider.value,10);
+  if(idx < cursor) scrubTo(idx);
+  else if(idx > cursor) replayTo(idx);
+});
+const btnPlay=document.getElementById('btnPlay');
+function updatePlayBtn(){ btnPlay.textContent = playing ? '⏸ 暂停' : '▶ 播放 / 重放'; }
+btnPlay.onclick=()=>{
+  if(playing){ playing=false; updatePlayBtn(); return; }
+  if(cursor>=frames.length-1){ scrubTo(0); maxDev=0; }  // 到末尾 → 从头重放
+  playing=true; updatePlayBtn();
+};
+document.getElementById('btnStart').onclick=()=>scrubTo(0);
+document.getElementById('btnStep').onclick=()=>{ playing=false; updatePlayBtn(); replayOne(); refresh(); };
+document.getElementById('btnReset').onclick=()=>{
+  playing=false; updatePlayBtn();
+  frames=[seedFrame()]; maxDev=0; rebuildState(0); refresh();
+};
+document.getElementById('chkDebug').onchange=redrawOverlay;
+
+app.ticker.add(()=>{
+  if(playing){
+    if(!replayOne()){ playing=false; updatePlayBtn(); }
+    refresh();
+  }
+});
+
+window.addEventListener('resize',()=>{
+  viewport.resize(innerWidth, innerHeight);
+  syncOverlaySize(); redrawOverlay();
+});
+
+refresh();
+</script>
+</body>
+</html>
