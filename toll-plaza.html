@@ -1,0 +1,1151 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:dark;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+html,body{margin:0;padding:0;height:100%}
+body{font-family:system-ui,sans-serif;font-size:14px}
+img{max-width:100%}
+[hidden]{display:none!important}
+</style>
+</head><body>
+<title>收费站广场排队仿真</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  :root{
+    color-scheme:dark;
+    --bg:#060d16; --panel:rgba(12,23,35,.92); --line:#1c2e41;
+    --fg:#dce8f4; --dim:#7d93aa; --dimmer:#52667a;
+    --etc:#3fd8b8; --mtc:#f2a950; --hot:#ff6b6b; --arc:#63e6c8;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--fg);
+    font-family:"Inter","HarmonyOS Sans SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif}
+  #stage{position:absolute;inset:0}
+  #cv{display:block;width:100%;height:100%;touch-action:none}
+  .panel{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 20px 44px -20px #000}
+  #topbar{left:max(16px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top));padding:11px 15px 10px;min-width:300px}
+  #topbar h1{margin:0;font-size:14px;font-weight:650;letter-spacing:.02em}
+  #topbar .sub{margin-top:3px;font-size:10.5px;color:var(--dim)}
+  #topbar .stat{display:flex;gap:16px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-family:ui-monospace,Consolas,monospace}
+  #topbar .stat span{display:block;color:var(--dimmer);font-size:9.5px;letter-spacing:.05em}
+  #topbar .stat b{display:block;font-size:12px;font-weight:600;margin-top:2px}
+  #controls{left:max(16px,env(safe-area-inset-left));top:126px;width:300px;padding:13px 15px 14px}
+  .grp{margin-bottom:14px}.grp:last-child{margin-bottom:0}
+  .lbl{display:flex;justify-content:space-between;align-items:baseline;font-size:11.5px;color:var(--dim);margin-bottom:6px}
+  .lbl b{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:var(--fg);font-weight:600}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;background:transparent;cursor:pointer;margin:0;display:block}
+  input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:#1a2b3d}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;
+    background:#eaf4ff;border:2px solid #08111b;margin-top:-5px;box-shadow:0 0 0 1px #33475c}
+  input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:#1a2b3d}
+  input[type=range]::-moz-range-thumb{width:11px;height:11px;border-radius:50%;background:#eaf4ff;border:2px solid #08111b}
+  #penWrap{position:relative}
+  .bandline{position:absolute;left:2px;right:2px;top:15px;height:8px;border-radius:2px;
+    background:linear-gradient(90deg,rgba(242,169,80,.30),rgba(242,169,80,.13));
+    border-left:1px solid rgba(242,169,80,.7);border-right:1px solid rgba(63,216,184,.7);pointer-events:none;transition:.18s}
+  .hintrow{display:flex;justify-content:space-between;font-family:ui-monospace,Consolas,monospace;font-size:9.5px;color:var(--dimmer);margin-top:4px}
+  .btns{display:flex;gap:6px;flex-wrap:wrap}
+  button{font:inherit;font-size:11px;color:var(--fg);background:#142435;border:1px solid #27405a;border-radius:6px;
+    padding:6px 9px;cursor:pointer;transition:.14s;white-space:nowrap}
+  button:hover{background:#1b3047;border-color:#3a6186}
+  button.on{background:rgba(63,216,184,.16);border-color:var(--etc);color:#a7f4e2}
+  button.warn{background:rgba(242,169,80,.13);border-color:rgba(242,169,80,.75);color:#ffd6a1}
+  button.warn:hover{background:rgba(242,169,80,.22)}
+  .chk{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--dim);cursor:pointer;user-select:none;margin-top:7px}
+  .chk:first-child{margin-top:0}
+  .chk input{accent-color:#3fd8b8;width:12px;height:12px;margin:0}
+  #lanes{right:max(16px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));width:392px;padding:11px 13px}
+  #lanes h2{margin:0 0 8px;font-size:10px;letter-spacing:.1em;color:var(--dimmer);font-weight:600}
+  #lanes h2 em{font-style:normal;font-family:ui-monospace,Consolas,monospace;color:var(--dim);letter-spacing:0;float:right;font-size:11px}
+  table{width:100%;border-collapse:collapse;font-family:ui-monospace,Consolas,monospace;font-size:11px}
+  th{color:var(--dimmer);font-weight:500;font-size:9.5px;letter-spacing:.04em;text-align:right;padding:0 0 5px}
+  th:first-child{text-align:left}
+  td{padding:4px 0;text-align:right;border-top:1px solid #132234}
+  td:first-child{text-align:left}
+  tr.sel td{background:rgba(63,216,184,.075)}
+  tr.sel td:first-child{box-shadow:inset 2px 0 0 var(--etc)}
+  .tag{font-size:8.5px;letter-spacing:.05em;padding:1px 4px;border-radius:3px;margin-left:5px;vertical-align:1px}
+  .tag.E{background:rgba(63,216,184,.17);color:var(--etc)}
+  .tag.M{background:rgba(242,169,80,.17);color:var(--mtc)}
+  .dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:1px}
+  .qbar{display:inline-block;height:3px;border-radius:2px;background:#203344;vertical-align:1px;width:46px;overflow:hidden;margin-right:5px}
+  .qbar i{display:block;height:100%;border-radius:2px;transition:width .12s}
+  .full{color:var(--hot)}
+  #timebar{left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));width:min(720px,calc(100% - 32px));padding:10px 15px 8px}
+  #timebar .row{display:flex;align-items:center;gap:13px}
+  #clock{font-family:ui-monospace,Consolas,monospace;font-size:16px;font-weight:600;min-width:62px;letter-spacing:.02em}
+  #phase{font-size:10px;color:var(--dim);letter-spacing:.08em;min-width:34px}
+  #tl{flex:1}
+  .marks{position:relative;height:14px;margin-top:1px}
+  .mk{position:absolute;transform:translateX(-50%);font-family:ui-monospace,Consolas,monospace;font-size:9px;
+    color:var(--dimmer);cursor:pointer;padding:0 3px;white-space:nowrap;transition:.15s}
+  .mk:hover,.mk.act{color:var(--fg)}
+  .mk::before{content:"";position:absolute;left:50%;top:-6px;width:1px;height:4px;background:#2b4157}
+  #card{position:absolute;width:246px;padding:10px 12px 11px;pointer-events:none;z-index:6;opacity:0;transition:opacity .15s}
+  #card.show{opacity:1}
+  #card .hd{font-size:11.5px;font-weight:600;display:flex;justify-content:space-between;align-items:baseline}
+  #card .hd em{font-style:normal;font-family:ui-monospace,Consolas,monospace;font-size:9.5px;color:var(--dimmer)}
+  #card .ln{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+  #card .nm{font-family:ui-monospace,Consolas,monospace;font-size:10.5px;color:var(--dim);display:flex;align-items:center;gap:5px}
+  #card .nm u{text-decoration:none;margin-left:auto;color:var(--dimmer);font-size:9.5px}
+  #card .vals{display:flex;gap:15px;margin-top:4px;font-family:ui-monospace,Consolas,monospace}
+  #card .vals div{font-size:14.5px;font-weight:600;line-height:1.1}
+  #card .vals s{display:block;text-decoration:none;font-size:8.5px;color:var(--dimmer);font-weight:400;letter-spacing:.04em;margin-top:2px}
+  #card .foot{margin-top:8px;font-size:9px;color:var(--dimmer);line-height:1.45}
+  #tip{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:88px;font-size:9.5px;color:var(--dimmer);max-width:300px;line-height:1.5;pointer-events:none}
+  #legend{right:max(16px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));padding:8px 12px;
+    font-size:10px;color:var(--dim);display:flex;gap:14px;align-items:center}
+  #legend i{display:inline-block;width:14px;height:0;border-top:2px solid;vertical-align:3px;margin-right:4px}
+  #toast{position:absolute;left:50%;top:max(16px,env(safe-area-inset-top));transform:translate(-50%,-8px);padding:6px 13px;border-radius:7px;
+    background:rgba(242,169,80,.16);border:1px solid rgba(242,169,80,.5);color:#ffdcac;font-size:11px;
+    opacity:0;transition:.25s;pointer-events:none;font-family:ui-monospace,Consolas,monospace;z-index:9;white-space:nowrap}
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+  @media (max-width:1180px){#lanes{display:none}#legend{display:none}}
+  /* 中宽屏：时间轴靠左、图例靠右，二者并排不重叠 */
+  @media (max-width:1340px){
+    #legend{left:auto;right:max(16px,env(safe-area-inset-right));transform:none}
+    #timebar{width:min(520px,calc(100% - 320px));left:max(16px,env(safe-area-inset-left));transform:none}
+  }
+  @media (max-width:820px){
+    #topbar{left:10px;right:10px;min-width:0}
+    #topbar h1{font-size:13px}
+    #topbar .sub{display:none}
+    #controls{left:10px;right:10px;top:auto;bottom:76px;width:auto;padding:9px 12px}
+    #controls .btns button{padding:5px 8px;font-size:10.5px}
+    #timebar{bottom:8px;width:auto;left:8px;right:8px;transform:none;padding:8px 12px 6px}
+    #clock{font-size:14px;min-width:52px}
+    #tip{display:none}
+    #toast{top:118px;bottom:auto;max-width:calc(100% - 24px);white-space:normal;text-align:center;font-size:10px;line-height:1.4;padding:5px 10px}
+  }
+</style>
+
+<div id="stage"><canvas id="cv"></canvas></div>
+
+<div id="topbar" class="panel">
+  <h1>收费站广场排队仿真</h1>
+  <div class="sub">6 车道 · 到达−服务逐时累积 · 队差驱动换道</div>
+  <div class="stat">
+    <div><span>高峰到达率</span><b id="sLam">—</b></div>
+    <div><span>ETC 能力</span><b id="sCapE" style="color:var(--etc)">—</b></div>
+    <div><span>MTC 能力</span><b id="sCapM" style="color:var(--mtc)">—</b></div>
+  </div>
+</div>
+
+<div id="controls" class="panel">
+  <div class="grp">
+    <div class="lbl"><span>高峰流量 λ<sub>peak</sub></span><b id="vPeak">—</b></div>
+    <input id="peak" type="range" min="2600" max="5600" step="20" value="4400">
+    <div class="hintrow"><span>2600</span><span>总能力 4400</span><span>5600</span></div>
+  </div>
+  <div class="grp" id="penWrap">
+    <div class="lbl"><span>ETC 渗透率 p</span><b id="vPen">—</b></div>
+    <input id="pen" type="range" min="20" max="85" step="0.5" value="56">
+    <div class="bandline" id="band"></div>
+    <div class="hintrow"><span>20%</span><span id="pstar">—</span><span>85%</span></div>
+    <div class="hintrow" id="pread" style="margin-top:5px;color:var(--dim)"></div>
+  </div>
+  <div class="grp btns">
+    <button id="btnCrit" class="warn">定位临界点</button>
+    <button id="btnFit">适应窗口</button>
+    <button id="btnPlay">▶ 播放</button>
+  </div>
+  <div class="grp">
+    <label class="chk"><input id="ckClear" type="checkbox" checked>车道净空边界</label>
+    <label class="chk"><input id="ckArc" type="checkbox" checked>变道动线</label>
+  </div>
+</div>
+
+<div id="lanes" class="panel">
+  <h2>车道状态<em id="lanesTime"></em></h2>
+  <table>
+    <thead><tr><th>车道</th><th>排队</th><th>队长 m</th><th>等待 min</th><th>到达/h</th><th>利用率</th></tr></thead>
+    <tbody id="laneRows"></tbody>
+  </table>
+</div>
+
+<div id="card" class="panel">
+  <div class="hd"><span id="cardTitle">岛头</span><em id="cardSub"></em></div>
+  <div id="cardBody"></div>
+  <div class="foot" id="cardFoot"></div>
+</div>
+
+<div id="timebar" class="panel">
+  <div class="row">
+    <div id="clock">19:00</div>
+    <div id="phase">高峰</div>
+    <input id="tl" type="range" min="21600" max="86400" step="10" value="68400">
+  </div>
+  <div class="marks">
+    <div class="mk" data-t="46800" style="left:38.89%">13:00 平峰</div>
+    <div class="mk" data-t="68400" style="left:72.22%">19:00 高峰</div>
+    <div class="mk" data-t="81000" style="left:91.67%">22:30 收工</div>
+  </div>
+</div>
+
+<div id="legend" class="panel">
+  <span><i style="border-color:var(--etc)"></i>ETC</span>
+  <span><i style="border-color:var(--mtc)"></i>MTC</span>
+  <span><i style="border-color:var(--arc);border-top-style:dashed"></i>变道</span>
+  <span style="color:var(--dimmer)">纵向示意放大 · 拖动/滚轮/点岛头</span>
+</div>
+
+<div id="tip">队列长度 = ∫(到达率 − 服务率)dt。换道流量取相邻车道队长差，队差反向时动线自动改向。</div>
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pixi.js/6.5.10/browser/pixi.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi-viewport@4.38.0/dist/viewport.min.js"></script>
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   1. 排队模型
+   ============================================================ */
+const LANES = [
+  { id:'L1', cls:'ETC', mu:1568, share:1568/2800, amp:0,   ph:0.00 },
+  { id:'L2', cls:'ETC', mu:1232, share:1232/2800, amp:0,   ph:0.00 },
+  { id:'L3', cls:'MTC', mu:480,  share:0.270,     amp:0.42, ph:0.40 },
+  { id:'L4', cls:'MTC', mu:416,  share:0.250,     amp:0.42, ph:2.10 },
+  { id:'L5', cls:'MTC', mu:384,  share:0.230,     amp:0.42, ph:3.90 },
+  { id:'L6', cls:'MTC', mu:320,  share:0.250,     amp:0.42, ph:5.50 }
+];
+const NL = 6;
+const MU = LANES.map(l => l.mu);
+const MU_E = MU[0] + MU[1];
+const MU_M = MU[2] + MU[3] + MU[4] + MU[5];
+const MU_ALL = MU_E + MU_M;
+
+const PAIRS = [[0,1],[2,3],[3,4],[4,5]];
+
+const T0 = 6*3600, T1 = 24*3600, DT = 10;
+const NSTEP = Math.round((T1-T0)/DT);
+const PER = 3600/DT;
+
+const BASE_FLOW = 1450;
+const KAPPA = 52;
+const DEAD  = 1.8;
+const SHARE_CAP = 0.85;
+const PERIOD = 4.2;
+const VEH_LEN = 7.3;
+const ISLAND_CAP = 17;
+const DRAWN_CAP = ISLAND_CAP;
+
+const clamp01 = x => x < 0 ? 0 : x > 1 ? 1 : x;
+const smooth  = x => { const u = clamp01(x); return u*u*(3-2*u); };
+
+const PX = [6, 7.5, 9, 10.5, 12, 13.5, 15, 16.5, 18, 19.5, 21, 22.5, 24];
+const PY = [0.55, 0.70, 0.84, 0.94, 1.00, 0.96, 0.93, 0.95, 0.99, 0.94, 0.82, 0.68, 0.55];
+function offProfile(h){
+  if(h <= PX[0]) return PY[0];
+  if(h >= PX[PX.length-1]) return PY[PY.length-1];
+  let i = 0;
+  while(i < PX.length-2 && h > PX[i+1]) i++;
+  const s = smooth((h-PX[i])/(PX[i+1]-PX[i]));
+  return PY[i]*(1-s) + PY[i+1]*s;
+}
+function peakBump(h){
+  return smooth((h - 16.0)/2.2) * (1 - smooth((h - 19.6)/2.0));
+}
+function demandAt(h, peak){
+  const b = peakBump(h);
+  return BASE_FLOW*offProfile(h)*(1-b) + peak*b;
+}
+/* 分道份额随时间缓慢漂移：车流构成变化 → 短时偏左/偏右，
+   使相邻车道的队长次序发生交替，换道方向随之翻转。 */
+function sharesAt(h){
+  const w = LANES.map(L => Math.max(0.04, L.share*(1 + L.amp*Math.sin(2*Math.PI*h/PERIOD + L.ph))));
+  const se = w[0] + w[1];
+  const smm = w[2] + w[3] + w[4] + w[5];
+  return w.map((v,i) => i < 2 ? v/se : v/smm);
+}
+
+const LAM = 0, QQ = 1, ARR = 7, SRV = 13, FLOW = 19, STRIDE = 26;
+
+function simulate(peak, pen){
+  const buf = new Float32Array((NSTEP+1)*STRIDE);
+  const q = new Float64Array(NL);
+  const a = new Float64Array(NL);
+  const srv = new Float64Array(NL);
+  const fl = new Float64Array(PAIRS.length);
+  const sh = new Float64Array(NL);
+
+  for(let k = 0; k <= NSTEP; k++){
+    const h = (T0 + k*DT)/3600;
+    const lam = demandAt(h, peak);
+    const eIn = lam*pen, mIn = lam*(1-pen);
+    const s6 = sharesAt(h);
+    for(let l = 0; l < NL; l++) sh[l] = s6[l];
+
+    for(let l = 0; l < NL; l++) a[l] = l < 2 ? eIn*sh[l] : mIn*sh[l];
+
+    fl.fill(0);
+    /* 换道：长队一侧的来车改投相邻短队一侧 */
+    for(let pi = 0; pi < PAIRS.length; pi++){
+      const i = PAIRS[pi][0], j = PAIRS[pi][1];
+      const d = q[i] - q[j];
+      const ex = Math.abs(d) - DEAD;
+      if(ex > 0){
+        const s = d > 0 ? i : j;
+        const t = d > 0 ? j : i;
+        const f = Math.min(KAPPA*ex, a[s]*SHARE_CAP);
+        if(f > 1e-6){
+          a[s] -= f; a[t] += f;
+          fl[pi] = (s === i) ? f : -f;
+        }
+      }
+    }
+
+    /* 服务：受通行能力约束，队列按 (到达-服务) 累积 */
+    for(let l = 0; l < NL; l++){
+      const s = Math.min(MU[l], Math.max(0, q[l]*PER + a[l]));
+      q[l] += (a[l] - s)/PER;
+      if(q[l] < 1e-9) q[l] = 0;
+      srv[l] = s;
+    }
+
+    const o = k*STRIDE;
+    buf[o + LAM] = lam;
+    for(let l = 0; l < NL; l++){
+      buf[o + QQ  + l] = q[l];
+      buf[o + ARR + l] = a[l];
+      buf[o + SRV + l] = srv[l];
+    }
+    for(let pi = 0; pi < PAIRS.length; pi++) buf[o + FLOW + pi] = fl[pi];
+  }
+  return buf;
+}
+
+const tIndex = tSec => Math.max(0, Math.min(NSTEP, Math.round((tSec - T0)/DT)));
+const waitMin = (l, qv) => qv <= 0.005 ? 0 : qv/MU[l]*60;
+
+/* ============================================================
+   2. 场景几何（1 世界单位 = 1 m）
+   ============================================================ */
+/* 平面示意：x 向为真实长度（队列米数真实），y 向按 YS 放大以便观察车道。
+   YS 只作用于横向布局，不改变排队长度的量纲。 */
+const YS = 1.75;
+const LANE_W = 4.0*YS, ISL_W = 2.6*YS, PITCH = LANE_W + ISL_W;
+const laneY = i => i*PITCH;
+const islY  = i => (i - 0.5)*PITCH;
+const HEAD_X = -30, TAIL_X = 28;
+const APRON_L = -72, APRON_R = 72;
+const APPROACH_L = -580, EXIT_R = 210;
+/* 上下边界由车道几何推出，避免与纵向放大脱节 */
+const TOP_Y    = islY(0)  - LANE_W/2 - 7;
+const BOT_Y    = islY(NL) + LANE_W/2 + 9;
+
+const C = {
+  bg:0x060d16, asphalt:0x0d1825, apron:0x111e2d,
+  line:0x24394d, island:0x172634, islandTop:0x1f3244, islandEdge:0x334f6a,
+  booth:0xe6eef8, boothDark:0x8fa5ba, yellow:0xf2c94c,
+  etc:0x3fd8b8, mtc:0xf2a950, arc:0x63e6c8, roof:0x7fb0d8,
+  dim:0x7d93aa, dimmer:0x4c6076, text:0xdce8f4
+};
+
+/* ============================================================
+   3. Pixi
+   ============================================================ */
+const app = new PIXI.Application({
+  view: document.getElementById('cv'),
+  resizeTo: window,
+  backgroundColor: C.bg,
+  antialias: true,
+  autoDensity: true,
+  resolution: Math.min(window.devicePixelRatio || 1, 2),
+  powerPreference: 'high-performance'
+});
+
+const SCR = () => ({ w: app.renderer.screen.width, h: app.renderer.screen.height });
+const viewport = new PIXI.Viewport({
+  screenWidth: app.renderer.screen.width,
+  screenHeight: app.renderer.screen.height,
+  worldWidth: 1900,
+  worldHeight: 420,
+  events: app.renderer.events,
+  ticker: app.ticker
+});
+viewport.drag().pinch()
+        .wheel({ smooth: 6, percent: 0.13 })
+        .decelerate({ friction: 0.93 })
+        .clampZoom({ minScale: 0.55, maxScale: 30 });
+app.stage.addChild(viewport);
+
+const L_FLOOR  = new PIXI.Container();
+const L_STRUCT = new PIXI.Container();
+const L_CLEAR  = new PIXI.Container();
+const L_QUEUE  = new PIXI.Container();
+const L_ARC    = new PIXI.Container();
+const L_LABEL  = new PIXI.Container();
+const L_ROOF   = new PIXI.Container();
+viewport.addChild(L_FLOOR, L_STRUCT, L_CLEAR, L_QUEUE, L_ARC, L_LABEL, L_ROOF);
+
+const gFloor = new PIXI.Graphics();
+const gStruct = new PIXI.Graphics();
+const gClear = new PIXI.Graphics();
+const gRoof = new PIXI.Graphics();
+L_FLOOR.addChild(gFloor);
+L_STRUCT.addChild(gStruct);
+L_CLEAR.addChild(gClear);
+L_ROOF.addChild(gRoof);
+
+function drawFloor(){
+  gFloor.beginFill(0x080f18);
+  gFloor.drawRect(APPROACH_L-70, TOP_Y-26, (EXIT_R-APPROACH_L)+160, (BOT_Y-TOP_Y)+56);
+  gFloor.endFill();
+
+  gFloor.beginFill(C.asphalt);
+  gFloor.drawRect(APPROACH_L, TOP_Y, EXIT_R-APPROACH_L, BOT_Y-TOP_Y);
+  gFloor.endFill();
+
+  gFloor.beginFill(C.apron);
+  gFloor.drawRect(APRON_L, TOP_Y, APRON_R-APRON_L, BOT_Y-TOP_Y);
+  gFloor.endFill();
+
+  gFloor.lineStyle(1.0, 0x2c4560, 0.75);
+  gFloor.moveTo(APRON_L, TOP_Y); gFloor.lineTo(APRON_R, TOP_Y);
+  gFloor.moveTo(APRON_L, BOT_Y); gFloor.lineTo(APRON_R, BOT_Y);
+
+  /* 广场外车道虚线 */
+  gFloor.lineStyle(0.5, 0x4c6d8a, 0.45);
+  for(let i = 0; i < NL-1; i++){
+    const yb = laneY(i) + LANE_W/2;
+    for(let x = APPROACH_L; x < APRON_L; x += 11){
+      gFloor.moveTo(x, yb); gFloor.lineTo(x+5.5, yb);
+    }
+    for(let x = APRON_R; x < EXIT_R; x += 11){
+      gFloor.moveTo(x, yb); gFloor.lineTo(x+5.5, yb);
+    }
+  }
+  /* 岛前蓄车位刻度 */
+  for(let i = 0; i < NL; i++){
+    const y = laneY(i);
+    for(let n = 0; n <= DRAWN_CAP; n += 4){
+      const x = HEAD_X - n*VEH_LEN;
+      if(x < APPROACH_L + 30) continue;
+      const long = (n % 16 === 0);
+      gFloor.lineStyle(0.22, long ? 0x3e607e : 0x2a4157, long ? 0.5 : 0.26);
+      const tick = long ? 2.6 : 1.6;
+      gFloor.moveTo(x, y - LANE_W/2 + 0.45); gFloor.lineTo(x, y - LANE_W/2 + 0.45 + tick);
+      gFloor.moveTo(x, y + LANE_W/2 - 0.45); gFloor.lineTo(x, y + LANE_W/2 - 0.45 - tick);
+    }
+  }
+}
+
+function drawStruct(){
+  gStruct.lineStyle(0);
+  for(let i = 0; i <= NL; i++){
+    const y = islY(i), h = ISL_W/2;
+    gStruct.beginFill(0x050b12, 0.42);
+    gStruct.drawRoundedRect(HEAD_X+1.4, y-h+1.5, TAIL_X-HEAD_X, ISL_W, h);
+    gStruct.endFill();
+    gStruct.beginFill(C.island);
+    gStruct.drawRoundedRect(HEAD_X, y-h, TAIL_X-HEAD_X, ISL_W, h);
+    gStruct.endFill();
+    gStruct.beginFill(C.islandTop, 0.8);
+    gStruct.drawRoundedRect(HEAD_X+2.0, y-h+0.45, TAIL_X-HEAD_X-4.0, ISL_W-0.9, (ISL_W-0.9)/2);
+    gStruct.endFill();
+    gStruct.lineStyle(0.55, C.islandEdge, 0.85);
+    gStruct.drawRoundedRect(HEAD_X, y-h, TAIL_X-HEAD_X, ISL_W, h);
+    gStruct.lineStyle(0);
+    /* 岛头警示 */
+    for(let k = 0; k < 3; k++){
+      const x = HEAD_X+1.3 + k*1.35;
+      gStruct.lineStyle(0.5, C.yellow, 0.7);
+      gStruct.moveTo(x, y-h+0.6); gStruct.lineTo(x+1.0, y+h-0.6);
+    }
+    gStruct.lineStyle(0);
+  }
+  /* 收费亭 */
+  for(let i = 0; i <= NL; i++){
+    const y = islY(i);
+    const bh = ISL_W*0.62;
+    gStruct.beginFill(0x040a12, 0.6);
+    gStruct.drawRoundedRect(-3.7, y-bh-0.5, 7.6, bh*2+1.0, 0.6);
+    gStruct.endFill();
+    gStruct.beginFill(C.booth, 0.95);
+    gStruct.drawRoundedRect(-3.2, y-bh+0.2, 6.6, bh*2-0.4, 0.3);
+    gStruct.endFill();
+    gStruct.beginFill(C.boothDark, 0.92);
+    gStruct.drawRoundedRect(-2.6, y-bh*0.42, 5.4, bh*0.84, 0.18);
+    gStruct.endFill();
+    gStruct.lineStyle(0.35, 0x3b5872, 0.85);
+    gStruct.drawRoundedRect(-3.2, y-bh+0.2, 6.6, bh*2-0.4, 0.3);
+    gStruct.lineStyle(0);
+  }
+  /* 棚柱 */
+  for(const cx of [-21, 10]){
+    for(let i = 0; i <= NL; i++){
+      const y = islY(i);
+      gStruct.beginFill(0x040a12, 0.45);
+      gStruct.drawEllipse(cx+0.55, y+1.2, 1.2, 0.55);
+      gStruct.endFill();
+      const hw = ISL_W*0.46;
+      gStruct.beginFill(0x2a4157);
+      gStruct.drawRoundedRect(cx-0.7, y-hw, 1.4, hw*2, 0.2);
+      gStruct.endFill();
+      gStruct.beginFill(0x4a6d8d, 0.9);
+      gStruct.drawRoundedRect(cx-0.7, y-hw, 0.5, hw*2, 0.16);
+      gStruct.endFill();
+    }
+  }
+}
+
+function drawRoof(){
+  const x0 = -26, x1 = 15, y0 = islY(0)-3.0, y1 = islY(NL)+3.0;
+  gRoof.beginFill(C.roof, 0.05);
+  gRoof.drawRect(x0, y0, x1-x0, y1-y0);
+  gRoof.endFill();
+  gRoof.lineStyle(0.65, C.roof, 0.3);
+  gRoof.drawRect(x0, y0, x1-x0, y1-y0);
+  gRoof.lineStyle(0.24, C.roof, 0.12);
+  for(let x = x0+6.8; x < x1; x += 6.8){ gRoof.moveTo(x, y0); gRoof.lineTo(x, y1); }
+  for(let y = y0+6.6; y < y1; y += 6.6){ gRoof.moveTo(x0, y); gRoof.lineTo(x1, y); }
+}
+
+/* 世界坐标里的字号很小，放大后若纹理分辨率不够会糊。
+   用较高的超采样倍率烘焙文字纹理，保证缩放后仍然清晰。 */
+function makeText(str, size, color, opts){
+  const o = opts || {};
+  const t = new PIXI.Text(str, {
+    fontFamily: '"PingFang SC","Microsoft YaHei","Noto Sans SC","Source Han Sans SC",sans-serif',
+    fontSize: size * 10,
+    fill: color,
+    fontWeight: o.bold ? '600' : '500',
+    align: o.align || 'left',
+    padding: 6
+  });
+  t.scale.set(1/10);
+  t.resolution = 2;
+  return t;
+}
+
+function drawClearance(){
+  gClear.clear();
+  if(!state.showClear) return;
+  for(let i = 0; i < NL; i++){
+    const y = laneY(i);
+    const hw = LANE_W/2 - 0.14;
+    const xA = HEAD_X - DRAWN_CAP*VEH_LEN - 18, xB = APRON_R - 8;
+    const col = LANES[i].cls === 'ETC' ? C.etc : C.mtc;
+    gClear.lineStyle(0.26, col, 0.34);
+    for(let x = xA; x < xB; x += 7){
+      const xe = Math.min(x+4, xB);
+      gClear.moveTo(x, y - hw); gClear.lineTo(xe, y - hw);
+      gClear.moveTo(x, y + hw); gClear.lineTo(xe, y + hw);
+    }
+    gClear.lineStyle(0.6, col, 0.62);
+    for(const ex of [xA, xB]){
+      const d = ex === xA ? 2.6 : -2.6;
+      gClear.moveTo(ex, y-hw); gClear.lineTo(ex+d, y-hw);
+      gClear.moveTo(ex, y+hw); gClear.lineTo(ex+d, y+hw);
+      gClear.moveTo(ex, y-hw); gClear.lineTo(ex, y+hw);
+    }
+  }
+}
+
+function buildLabels(){
+  L_LABEL.removeChildren();
+  for(let i = 0; i < NL; i++){
+    const t = makeText(LANES[i].id, 4.2, LANES[i].cls === 'ETC' ? C.etc : C.mtc, {bold:true});
+    t.anchor.set(1, 0.5);
+    t.position.set(HEAD_X - 4.5, laneY(i));
+    L_LABEL.addChild(t);
+  }
+  for(let i = 0; i <= NL; i++){
+    const t = makeText(String(i+1), 3.4, 0xa8cbe6, {bold:true});
+    t.anchor.set(0.5, 0.5);
+    t.position.set(TAIL_X - 2.6, islY(i));
+    L_LABEL.addChild(t);
+  }
+  const a = makeText('行驶方向 →', 5.2, 0x4f6f8c);
+  a.position.set(APRON_R + 12, TOP_Y + 4);
+  L_LABEL.addChild(a);
+
+  const b = makeText('岛前蓄车区 · 单车道满 ' + ISLAND_CAP + ' 辆', 3.2, 0x5f83a3);
+  b.anchor.set(0, 0.5);
+  b.position.set(HEAD_X - DRAWN_CAP*VEH_LEN - 16, BOT_Y - 4.0);
+  L_LABEL.addChild(b);
+
+  const c = makeText('收费棚', 4.0, 0x76a1c4);
+  c.anchor.set(0.5, 0.5);
+  c.position.set(-5.5, islY(0) - 8.0);
+  L_LABEL.addChild(c);
+
+  const sx = HEAD_X - DRAWN_CAP*VEH_LEN - 12, sy = TOP_Y + 5;
+  const sc = new PIXI.Graphics();
+  sc.lineStyle(0.45, 0x43607a, 0.85);
+  sc.moveTo(sx, sy); sc.lineTo(sx+100, sy);
+  sc.moveTo(sx, sy-1.3); sc.lineTo(sx, sy+1.3);
+  sc.moveTo(sx+50, sy-0.8); sc.lineTo(sx+50, sy+0.8);
+  sc.moveTo(sx+100, sy-1.3); sc.lineTo(sx+100, sy+1.3);
+  L_LABEL.addChild(sc);
+  const st = makeText('100 m', 3.4, 0x4f6f8c);
+  st.position.set(sx+104, sy+0.4);
+  L_LABEL.addChild(st);
+}
+
+drawFloor(); drawStruct(); drawRoof(); buildLabels();
+
+/* ============================================================
+   4. 动态层
+   ============================================================ */
+const gQueue = new PIXI.Graphics();
+const gHead = new PIXI.Graphics();
+L_QUEUE.addChild(gQueue, gHead);
+const excessLabels = new Array(NL).fill(null);
+const gArc = new PIXI.Graphics();
+L_ARC.addChild(gArc);
+
+const arcLabels = [];
+for(let pi = 0; pi < PAIRS.length; pi++){
+  const t = makeText('', 3.4, C.arc, {bold:true});
+  t.visible = false;
+  L_ARC.addChild(t);
+  arcLabels.push(t);
+}
+
+const state = {
+  peak: 4400, pen: 0.56, t: 19*3600,
+  buf: null, showClear: true, showArc: true,
+  playing: false, sel: -1, phase: 0
+};
+/* 记录每条动线上一次的方向；方向反转时打一个短暂的高亮 */
+const flipAt = new Array(PAIRS.length).fill(-1e9);
+let lastSign = new Array(PAIRS.length).fill(0);
+
+function readState(tSec){
+  const o = tIndex(tSec)*STRIDE, b = state.buf;
+  const q = [], arr = [];
+  for(let l = 0; l < NL; l++){ q.push(b[o+QQ+l]); arr.push(b[o+ARR+l]); }
+  const fl = [];
+  for(let pi = 0; pi < PAIRS.length; pi++) fl.push(b[o+FLOW+pi]);
+  return { lam: b[o+LAM], q, arr, fl };
+}
+
+function drawQueues(st){
+  gQueue.clear();
+  const pulse = 0.5 + 0.5*Math.sin(performance.now()/320);
+
+  for(let l = 0; l < NL; l++){
+    const qv = st.q[l];
+    const y = laneY(l);
+    const col = LANES[l].cls === 'ETC' ? C.etc : C.mtc;
+    const full = Math.floor(qv + 1e-6);
+    const frac = qv - full;
+    const drawn = Math.min(full, DRAWN_CAP);
+
+    if(qv > 0.25){
+      const len = Math.min(qv, DRAWN_CAP)*VEH_LEN;
+      gQueue.beginFill(col, 0.045);
+      gQueue.drawRect(HEAD_X - len, y - LANE_W/2 + 0.22, len, LANE_W - 0.44);
+      gQueue.endFill();
+    }
+
+    for(let i = 0; i < drawn; i++){
+      const xf = HEAD_X - i*VEH_LEN;
+      const w = 2.6, len = 5.3;
+      const x = xf - len;
+      const inIsland = i < ISLAND_CAP;
+      const k = inIsland ? 0.95 : 0.55;
+      gQueue.beginFill(col, 0.30*k);
+      gQueue.drawRoundedRect(x, y - w/2, len, w, 0.55);
+      gQueue.endFill();
+      gQueue.lineStyle(0.12, col, 0.72*k);
+      gQueue.drawRoundedRect(x, y - w/2, len, w, 0.55);
+      gQueue.lineStyle(0);
+      gQueue.beginFill(0x06101c, 0.62);
+      gQueue.drawRoundedRect(x + len*0.58, y - w/2 + 0.35, len*0.24, w - 0.7, 0.22);
+      gQueue.endFill();
+    }
+    if(frac > 0.2 && full < DRAWN_CAP){
+      const xf = HEAD_X - full*VEH_LEN;
+      gQueue.beginFill(col, 0.13);
+      gQueue.drawRoundedRect(xf-5.3, y - 1.3, 5.3, 2.6, 0.5);
+      gQueue.endFill();
+      gQueue.lineStyle(0.15, col, 0.28);
+      gQueue.drawRoundedRect(xf-5.3, y - 1.3, 5.3, 2.6, 0.5);
+      gQueue.lineStyle(0);
+    }
+    if(qv > DRAWN_CAP + 0.35){
+      const x = HEAD_X - DRAWN_CAP*VEH_LEN;
+      gQueue.lineStyle(0.7, col, 0.55 + 0.2*pulse);
+      for(let k = 0; k < 3; k++){
+        gQueue.moveTo(x - 3.0 - k*4.4, y - 2.6);
+        gQueue.lineTo(x - 7.0 - k*4.4, y);
+        gQueue.lineTo(x - 3.0 - k*4.4, y + 2.6);
+      }
+      gQueue.lineStyle(0);
+      if(!excessLabels[l]){
+        const t = makeText('', 3.4, col, {bold:true});
+        t.anchor.set(1, 0.5);
+        L_QUEUE.addChild(t);
+        excessLabels[l] = t;
+      }
+      const t = excessLabels[l];
+      t.text = '+' + Math.round(qv - DRAWN_CAP);
+      t.style.fill = col;
+      t.position.set(x - 7.7, y - LANE_W*0.5 - 0.6);
+      t.visible = true;
+    } else if(excessLabels[l]){
+      excessLabels[l].visible = false;
+    }
+    if(qv > 0.6){
+      const len = Math.min(qv, DRAWN_CAP)*VEH_LEN;
+      gQueue.lineStyle(0.42, col, 0.5);
+      gQueue.moveTo(HEAD_X - len, y - LANE_W/2 + 0.1);
+      gQueue.lineTo(HEAD_X - len, y + LANE_W/2 - 0.1);
+      gQueue.lineStyle(0);
+    }
+  }
+
+  gHead.clear();
+  for(let i = 0; i <= NL; i++){
+    const y = islY(i);
+    const act = (i === state.sel);
+    const r = act ? 2.5 + 0.45*pulse : 2.0;
+    gHead.beginFill(act ? C.etc : 0xffffff, act ? 0.2 : 0.045);
+    gHead.drawCircle(HEAD_X + 1.2, y, r);
+    gHead.endFill();
+    gHead.lineStyle(0.28, act ? C.etc : 0x9dc2de, act ? 0.95 : 0.3);
+    gHead.drawCircle(HEAD_X + 1.2, y, r);
+    gHead.lineStyle(0);
+  }
+}
+
+function bez(p0,p1,p2,p3,t){
+  const u = 1-t;
+  const a = u*u*u, b = 3*u*u*t, c = 3*u*t*t, d = t*t*t;
+  return {
+    x: a*p0.x + b*p1.x + c*p2.x + d*p3.x,
+    y: a*p0.y + b*p1.y + c*p2.y + d*p3.y,
+    tx: 3*u*u*(p1.x-p0.x) + 6*u*t*(p2.x-p1.x) + 3*t*t*(p3.x-p2.x),
+    ty: 3*u*u*(p1.y-p0.y) + 6*u*t*(p2.y-p1.y) + 3*t*t*(p3.y-p2.y)
+  };
+}
+
+function drawArcs(st, phase){
+  gArc.clear();
+  for(const t of arcLabels) t.visible = false;
+  if(!state.showArc) return;
+
+  for(let pi = 0; pi < PAIRS.length; pi++){
+    const f = st.fl[pi];
+    const sgn = Math.abs(f) < 2.5 ? 0 : (f > 0 ? 1 : -1);
+    if(sgn && lastSign[pi] && sgn !== lastSign[pi]) flipAt[pi] = performance.now();
+    if(sgn) lastSign[pi] = sgn;
+    if(!sgn) continue;
+
+    const i = PAIRS[pi][0], j = PAIRS[pi][1];
+    const src = f > 0 ? i : j;
+    const dst = f > 0 ? j : i;
+    const yS = laneY(src), yT = laneY(dst);
+
+    const xEnd = HEAD_X - 2.0;
+    const xStart = HEAD_X - 62 - Math.min(40, st.q[src]*2.2);
+    const p0 = {x:xStart, y:yS};
+    const p1 = {x:xStart + (xEnd-xStart)*0.5,  y:yS};
+    const p2 = {x:xStart + (xEnd-xStart)*0.82, y:yT};
+    const p3 = {x:xEnd, y:yT};
+
+    const w = Math.min(1.25, 0.32 + Math.log1p(Math.abs(f)/45)*0.42);
+
+    gArc.lineStyle(w*3.0, C.arc, 0.055);
+    gArc.moveTo(p0.x, p0.y);
+    gArc.bezierCurveTo(p1.x,p1.y,p2.x,p2.y,p3.x,p3.y);
+
+    /* 刚刚改向的动线短暂加亮，让"方向翻转"这一事件被看到 */
+    const since = performance.now() - flipAt[pi];
+    const hot = since < 900 ? (1 - since/900) : 0;
+    gArc.lineStyle(w*(1 + 0.9*hot), hot > 0 ? 0xffffff : C.arc, 0.5 + 0.35*hot);
+    gArc.moveTo(p0.x, p0.y);
+    gArc.bezierCurveTo(p1.x,p1.y,p2.x,p2.y,p3.x,p3.y);
+
+    const e = bez(p0,p1,p2,p3, 1);
+    const ang = Math.atan2(e.ty, e.tx);
+    const al = 2.0, aw = 0.8;
+    gArc.beginFill(C.arc, 0.92);
+    gArc.moveTo(e.x, e.y);
+    gArc.lineTo(e.x-al*Math.cos(ang)+aw*Math.sin(ang), e.y-al*Math.sin(ang)-aw*Math.cos(ang));
+    gArc.lineTo(e.x-al*Math.cos(ang)-aw*Math.sin(ang), e.y-al*Math.sin(ang)+aw*Math.cos(ang));
+    gArc.closePath();
+    gArc.endFill();
+
+    const n = 4;
+    for(let k = 0; k < n; k++){
+      const u = ((k/n) + phase) % 1;
+      if(u < 0.1 || u > 0.9) continue;
+      const s = bez(p0,p1,p2,p3,u);
+      const a2 = Math.atan2(s.ty, s.tx);
+      const L2 = 1.2, W2 = 0.62;
+      gArc.lineStyle(w*0.9, 0xdafff6, 0.6);
+      gArc.moveTo(s.x-L2*Math.cos(a2)+W2*Math.sin(a2), s.y-L2*Math.sin(a2)-W2*Math.cos(a2));
+      gArc.lineTo(s.x+L2*0.3*Math.cos(a2), s.y+L2*0.3*Math.sin(a2));
+      gArc.lineTo(s.x-L2*Math.cos(a2)-W2*Math.sin(a2), s.y-L2*Math.sin(a2)+W2*Math.cos(a2));
+    }
+    gArc.lineStyle(0);
+
+    const lab = arcLabels[pi];
+    lab.text = (f > 0 ? '↓ ' : '↑ ') + Math.round(Math.abs(f));
+    lab.style.fill = hot > 0 ? 0xdffff8 : C.arc;
+    lab.visible = true;
+    const mid = bez(p0,p1,p2,p3, 0.34);
+    lab.anchor.set(1, 0.5);
+    lab.position.set(mid.x - 1.5, mid.y);
+  }
+}
+
+/* ============================================================
+   5. UI
+   ============================================================ */
+const $ = id => document.getElementById(id);
+const elPeak = $('peak'), elPen = $('pen'), elTl = $('tl');
+
+function fmtTime(sec){
+  const m = Math.round(sec/60);
+  return String(Math.floor(m/60)%24).padStart(2,'0') + ':' + String(m%60).padStart(2,'0');
+}
+
+function recompute(){
+  state.peak = +elPeak.value;
+  state.pen  = +elPen.value/100;
+  state.buf  = simulate(state.peak, state.pen);
+  updateDerived();
+  render(true);
+}
+
+/* 从累积缓冲里读出全天各类车道的排队峰值 —— 与图形同源 */
+function measuredPeaks(){
+  const b = state.buf;
+  let e = 0, m = 0;
+  for(let k = 0; k <= NSTEP; k++){
+    const o = k*STRIDE;
+    for(let l = 0; l < NL; l++){
+      const v = b[o+QQ+l];
+      if(l < 2){ if(v > e) e = v; } else { if(v > m) m = v; }
+    }
+  }
+  return { e, m };
+}
+
+function updateDerived(){
+  const peak = state.peak;
+  const pCrit = MU_E/peak;                 // ETC 刚好用满的渗透率
+  $('vPeak').textContent = peak + ' 辆/h';
+  $('vPen').textContent  = (state.pen*100).toFixed(1) + '%';
+  $('sLam').textContent  = peak + ' 辆/h';
+  $('sCapE').textContent = MU_E + ' 辆/h';
+  $('sCapM').textContent = MU_M + ' 辆/h';
+
+  const P_LO = 20, P_HI = 85;
+  const pos = pct => ((pct - P_LO)/(P_HI - P_LO)*100);   // 入参已是百分数
+  const band = $('band');
+  const lo = Math.max(P_LO, (1 - MU_M/peak)*100);
+  const hi = Math.min(P_HI, pCrit*100);
+
+  if(hi - lo > 0.35){
+    /* 高峰低于总能力：存在一段"ETC 已空闲、MTC 仍排满"的渗透率区间 */
+    band.style.left  = pos(lo).toFixed(2) + '%';
+    band.style.width = (pos(hi) - pos(lo)).toFixed(2) + '%';
+    band.style.borderRightColor = 'rgba(63,216,184,.75)';
+    $('pstar').textContent = '临界区间 ' + lo.toFixed(1) + '–' + hi.toFixed(1) + '%';
+  } else {
+    /* 高峰等于总能力：两类车道在同一渗透率同时到顶 */
+    band.style.left  = (pos(hi) - 0.5).toFixed(2) + '%';
+    band.style.width = '0%';
+    band.style.borderRightColor = 'rgba(242,169,80,.7)';
+    $('pstar').textContent = '临界点 ' + (pCrit*100).toFixed(1) + '%';
+  }
+
+  const pk = measuredPeaks();
+  const rd = $('pread');
+  const etcTxt = pk.e < 0.6 ? '空闲' : (pk.e.toFixed(0) + ' 辆');
+  const mtcTxt = pk.m >= ISLAND_CAP - 0.6
+    ? ('满 ' + ISLAND_CAP + ' · 回溢 ' + Math.round(pk.m - ISLAND_CAP))
+    : (pk.m.toFixed(0) + ' 辆');
+  rd.innerHTML = '<span style="color:var(--dimmer)">全天峰值</span> ETC <b style="color:'
+    + (pk.e < 0.6 ? 'var(--etc)' : 'var(--hot)') + '">' + etcTxt + '</b> &nbsp; MTC <b style="color:'
+    + (pk.m >= ISLAND_CAP - 0.6 ? 'var(--mtc)' : 'var(--dim)') + '">' + mtcTxt + '</b>';
+}
+
+function render(repaintClear){
+  const st = readState(state.t);
+  drawQueues(st);
+  if(repaintClear) drawClearance();
+
+  $('clock').textContent = fmtTime(state.t);
+  const b = peakBump(state.t/3600);
+  $('phase').textContent = b > 0.5 ? '高峰' : (b > 0.1 ? '过渡' : '平峰');
+  $('phase').style.color = b > 0.5 ? 'var(--mtc)' : 'var(--dim)';
+
+  let rows = '';
+  for(let l = 0; l < NL; l++){
+    const qv = st.q[l], w = waitMin(l, qv), util = st.arr[l]/MU[l];
+    const col = LANES[l].cls === 'ETC' ? 'var(--etc)' : 'var(--mtc)';
+    const sel = (state.sel === l || state.sel === l+1) ? ' class="sel"' : '';
+    const isFull = qv >= ISLAND_CAP - 0.05;
+    const barW = Math.min(100, qv/(ISLAND_CAP*1.4)*100);
+    rows += '<tr'+sel+'><td><span class="dot" style="background:'+col+'"></span>'+LANES[l].id
+      + '<span class="tag '+(LANES[l].cls==='ETC'?'E':'M')+'">'+LANES[l].cls+'</span></td>'
+      + '<td class="'+(isFull?'full':'')+'">'+(qv<0.05?'0':qv.toFixed(1))+'</td>'
+      + '<td>'+Math.round(qv*VEH_LEN)+'</td>'
+      + '<td>'+(w<0.05?'0.0':w.toFixed(1))+'</td>'
+      + '<td>'+Math.round(st.arr[l])+'</td>'
+      + '<td><span class="qbar"><i style="width:'+barW.toFixed(0)+'%;background:'+col+'"></i></span>'
+      + (util*100).toFixed(0)+'%</td></tr>';
+  }
+  $('laneRows').innerHTML = rows;
+  $('lanesTime').textContent = fmtTime(state.t);
+
+  updateCard(st);
+  updateToast(st);
+}
+
+function updateToast(st){
+  let etcIdle = true, mtcFull = false;
+  for(let l = 0; l < NL; l++){
+    if(LANES[l].cls === 'ETC' && st.q[l] > 0.8) etcIdle = false;
+    if(LANES[l].cls === 'MTC' && st.q[l] >= ISLAND_CAP - 0.5) mtcFull = true;
+  }
+  const t = $('toast');
+  const pCrit = MU_E/state.peak;
+  if(etcIdle && mtcFull){
+    const dp = state.pen - pCrit;
+    if(Math.abs(dp) <= 0.012){
+      t.textContent = '临界点 p≈' + (pCrit*100).toFixed(1) + '%：ETC 刚好空闲，MTC 刚好排满';
+    } else if(dp < 0){
+      t.textContent = '低于临界 ' + (Math.abs(dp)*100).toFixed(1) + ' 个百分点：MTC 已饱和，ETC 仍富余';
+    } else {
+      t.textContent = '略高于临界：MTC 仍排满，ETC 即将起步';
+    }
+    t.classList.add('show');
+  } else {
+    t.classList.remove('show');
+  }
+}
+
+function updateCard(st){
+  if(state.sel < 0){ $('card').classList.remove('show'); return; }
+  $('card').classList.add('show');
+  const i = state.sel;
+  $('cardTitle').textContent = '岛头 ' + (i+1);
+  $('cardSub').textContent = fmtTime(state.t);
+
+  const lanes = [];
+  if(i-1 >= 0) lanes.push(i-1);
+  if(i < NL) lanes.push(i);
+
+  let html = '';
+  for(const l of lanes){
+    const qv = st.q[l], w = waitMin(l, qv);
+    const col = LANES[l].cls === 'ETC' ? 'var(--etc)' : 'var(--mtc)';
+    html += '<div class="ln"><div class="nm"><span class="dot" style="background:'+col+'"></span>'
+      + LANES[l].id + '<span class="tag '+(LANES[l].cls==='ETC'?'E':'M')+'">'+LANES[l].cls+'</span>'
+      + '<u>μ '+MU[l]+'/h</u></div>'
+      + '<div class="vals"><div>'+(qv<0.05?'0':qv.toFixed(1))+'<s>排队 辆</s></div>'
+      + '<div>'+Math.round(qv*VEH_LEN)+'<s>队长 m</s></div>'
+      + '<div style="color:'+(w>4?'var(--hot)':'var(--fg)')+'">'+(w<0.05?'0.0':w.toFixed(1))+'<s>等待 min</s></div>'
+      + '</div></div>';
+  }
+  $('cardBody').innerHTML = html;
+  $('cardFoot').textContent = '等待时间 = 排队数 ÷ 该车道服务率；两项均由同一累积量推出。';
+  positionCard();
+}
+
+function positionCard(){
+  if(state.sel < 0) return;
+  const p = viewport.toScreen(HEAD_X, islY(state.sel));
+  const el = $('card');
+  const w = el.offsetWidth || 246, h = el.offsetHeight || 140;
+  const { w: cw, h: ch } = SCR();
+  let x = p.x - w - 28, y = p.y - h/2;
+  if(x < 8) x = p.x + 30;                       // 左侧放不下就翻到右边
+  x = Math.max(8, Math.min(cw - w - 8, x));
+  y = Math.max(8, Math.min(ch - h - 8, y));
+  el.style.left = x + 'px';
+  el.style.top  = y + 'px';
+}
+
+/* 时间轴 */
+function setTime(sec){
+  state.t = Math.max(T0, Math.min(T1, sec));
+  elTl.value = String(Math.round(state.t));
+  render(false);
+  document.querySelectorAll('.mk').forEach(m =>
+    m.classList.toggle('act', Math.abs(+m.dataset.t - state.t) < 400));
+}
+elTl.addEventListener('input', () => { state.playing = false; syncPlay(); setTime(+elTl.value); });
+document.querySelectorAll('.mk').forEach(m => m.addEventListener('click', () => setTime(+m.dataset.t)));
+
+/* 滑杆 */
+let rafPending = 0;
+function onSlider(){
+  if(rafPending) return;
+  rafPending = requestAnimationFrame(() => { rafPending = 0; recompute(); setTime(state.t); });
+}
+elPeak.addEventListener('input', onSlider);
+elPen.addEventListener('input', onSlider);
+
+/* 按钮 */
+$('btnFit').addEventListener('click', () => fitScene(true));
+$('btnCrit').addEventListener('click', () => {
+  if(state.peak > MU_ALL){
+    elPeak.value = String(MU_ALL);
+    state.peak = MU_ALL;
+  }
+  const p = MU_E / state.peak * 100;
+  elPen.value = String(Math.round(p*2)/2);
+  recompute();
+  setTime(19*3600);
+  const t = $('toast');
+  t.textContent = '已对齐临界点 p* = ' + p.toFixed(1) + '% —— ETC 刚好用满，MTC 刚好排满';
+  t.classList.add('show');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => updateToast(readState(state.t)), 2600);
+});
+$('btnPlay').addEventListener('click', () => {
+  state.playing = !state.playing;
+  if(state.playing && state.t >= T1 - 120) state.t = 15*3600;
+  syncPlay();
+});
+function syncPlay(){
+  const b = $('btnPlay');
+  b.textContent = state.playing ? '❚❚ 暂停' : '▶ 播放';
+  b.classList.toggle('on', state.playing);
+}
+$('ckClear').addEventListener('change', e => { state.showClear = e.target.checked; drawClearance(); });
+$('ckArc').addEventListener('change', e => { state.showArc = e.target.checked; });
+
+/* 点选岛头 */
+const cv = $('cv');
+let down = null;
+cv.addEventListener('pointerdown', e => { down = {x:e.clientX, y:e.clientY}; });
+cv.addEventListener('pointerup', e => {
+  if(!down) return;
+  const dx = e.clientX - down.x, dy = e.clientY - down.y;
+  down = null;
+  if(dx*dx + dy*dy > 36) return;
+  const r = cv.getBoundingClientRect();
+  const w = viewport.toWorld(e.clientX - r.left, e.clientY - r.top);
+  if(w.x > HEAD_X - 16 && w.x < HEAD_X + 18){
+    let best = -1, bd = 1e9;
+    for(let i = 0; i <= NL; i++){
+      const d = Math.abs(w.y - islY(i));
+      if(d < bd){ bd = d; best = i; }
+    }
+    if(bd < PITCH*0.6){
+      state.sel = (state.sel === best) ? -1 : best;
+      render(false);
+      return;
+    }
+  }
+  state.sel = -1;
+  render(false);
+});
+
+viewport.on('moved', positionCard);
+viewport.on('zoomed', positionCard);
+
+/* 主循环 */
+let last = performance.now(), acc = 0;
+app.ticker.add(() => {
+  const now = performance.now();
+  const dt = Math.min(120, now - last);
+  last = now;
+  state.phase = (state.phase + dt/1000) % 1;
+  drawArcs(readState(state.t), state.phase);
+
+  if(state.playing){
+    acc += dt;
+    if(acc > 50){
+      acc = 0;
+      let nt = state.t + 60;
+      if(nt > T1){ nt = T0; state.playing = false; syncPlay(); }
+      setTime(nt);
+    }
+  }
+});
+
+let rz = 0;
+function onResize(){
+  const { w, h } = SCR();
+  viewport.resize(w, h);
+  clearTimeout(rz);
+  rz = setTimeout(() => fitScene(false), 100);
+  positionCard();
+}
+window.addEventListener('resize', onResize);
+window.addEventListener('orientationchange', onResize);
+
+/* 把整座广场铺满视口：以岛区为中心，按可用画布尺寸取景 */
+function fitScene(animate){
+  const { w: cw, h: ch } = SCR();
+  /* 广场是一条横向长条：横向铺满整个画布，纵向落在
+     左侧控制面板以下、底部时间轴以上，两侧面板仅在角部叠压。 */
+  const narrow = cw <= 820;
+  let region;
+  if(narrow){
+    const ctrl = document.getElementById('controls').getBoundingClientRect();
+    const tb = document.getElementById('timebar').getBoundingClientRect();
+    const y0 = 108;
+    const y1 = Math.min(ctrl.top, tb.top || ch) - 10;
+    region = { x0: 8, x1: cw - 8, y0, y1: Math.max(y0 + 200, y1) };
+  } else {
+    const ctrlBottom = document.getElementById('controls').getBoundingClientRect().bottom;
+    const tbTop = document.getElementById('timebar').getBoundingClientRect().top;
+    const y0 = Math.max(120, ctrlBottom + 10);
+    const y1 = Math.min(ch - 10, (tbTop || ch - 120) - 8);
+    region = { x0: 10, x1: cw - 10, y0, y1: Math.max(y0 + 150, y1) };
+  }
+  const availW = region.x1 - region.x0;
+  const availH = region.y1 - region.y0;
+
+  /* 核心视域：蓄车区队列 + 收费棚 + 出口一侧。
+     世界纵向范围很大（含引道），取景时只按"岛区高度"计算，
+     如此车道才能撑满画面。 */
+  let xMin = HEAD_X - ISLAND_CAP*VEH_LEN - 84;
+  let xMax = APRON_R + 40;
+  xMin -= 6; xMax += 6;
+  const worldW = Math.max(140, xMax - xMin);
+  const sceneH = (islY(NL) + LANE_W/2 + 4) - (islY(0) - LANE_W/2 - 4);
+  const worldH = sceneH;
+  const wx = narrow ? (HEAD_X + APRON_R)/2 + 26 : (xMin + xMax)/2;
+  const wy = (islY(0) + islY(NL))/2;
+
+  let scale;
+  if(cw <= 820){
+    /* 窄屏：横向裁到收费棚一带（可拖动查看蓄车区），纵向铺满可用带 */
+    /* 纵向铺满可用带；横向只看约 62% 场景（可拖动） */
+    scale = availH/(worldH*0.92);
+    scale = Math.min(scale, availW/(worldW*0.62));
+  } else {
+    /* 横向必须完整容纳（回溢标注不能被裁），纵向尽量铺满 */
+    scale = Math.min(availH/worldH, availW/worldW);
+  }
+  scale = Math.max(0.45, Math.min(16, scale));
+
+  /* 让内容中心落在可用区域中心，而不是整块画布中心 */
+  const regionCx = (region.x0 + region.x1)/2;
+  const regionCy = (region.y0 + region.y1)/2;
+  const cx = wx + (cw/2 - regionCx)/scale;
+  const cy = wy + (ch/2 - regionCy)/scale;
+
+  if(animate){
+    viewport.animate({ position: new PIXI.Point(cx, cy), scale, time: 420, ease: 'easeInOutQuad' });
+  } else {
+    viewport.moveCenter(cx, cy);
+    viewport.setZoom(scale);
+  }
+}
+
+/* 启动 */
+recompute();
+setTime(19*3600);
+fitScene(false);
+syncPlay();
+setTimeout(positionCard, 80);
+})();
+</script>
+
+</body></html>
