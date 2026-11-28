@@ -1,0 +1,504 @@
+<title>盐矿采卤布置模拟</title>
+<style>
+  :root{
+    color-scheme: dark;
+    --bg:#0d1319; --panel:#141d26; --panel2:#0f1620; --line:#263445;
+    --fg:#dbe6f0; --dim:#8ba0b4; --accent:#5ec8f2;
+    --ok:#39d98a; --warn:#ffc247; --bad:#ff5a5a;
+  }
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--fg);
+    font:14px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+    overflow:hidden;
+  }
+  #stage{position:fixed; inset:0; touch-action:none}
+  #stage canvas{display:block}
+
+  .card{
+    background:color-mix(in srgb, var(--panel) 92%, transparent);
+    border:1px solid var(--line); border-radius:10px;
+    backdrop-filter: blur(6px);
+    box-shadow:0 6px 24px rgba(0,0,0,.35);
+  }
+
+  /* ── 左上 HUD ─────────────────────────── */
+  #hud{
+    position:fixed; z-index:5;
+    top:max(12px, env(safe-area-inset-top,0px));
+    left:max(12px, env(safe-area-inset-left,0px));
+    width:min(330px, calc(100vw - 32px));
+    padding:12px 14px;
+  }
+  #hud h1{margin:0 0 2px; font-size:16px; letter-spacing:.5px}
+  #hud .sub{color:var(--dim); font-size:12px; margin-bottom:8px}
+  .legend{display:grid; grid-template-columns:1fr 1fr; gap:2px 10px; font-size:12px; color:var(--dim); margin:6px 0}
+  .legend i{display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; vertical-align:-1px}
+  .dotOk{background:var(--ok)} .dotWarn{background:var(--warn)} .dotBad{background:var(--bad)}
+  .dotRing{background:transparent; border:2px solid var(--accent)}
+  #warns{margin-top:8px; display:none; flex-direction:column; gap:4px}
+  #warns .w{
+    font-size:12px; padding:5px 8px; border-radius:6px;
+    background:rgba(255,90,90,.12); border:1px solid rgba(255,90,90,.45); color:#ffb3b3;
+  }
+  #warns .w.crit{background:rgba(255,194,71,.10); border-color:rgba(255,194,71,.45); color:#ffd98f}
+  #hud label.toggle{display:flex; align-items:center; gap:6px; font-size:12px; color:var(--dim); margin-top:8px; cursor:pointer}
+  #hint{font-size:12px; color:var(--accent); margin-top:8px; border-top:1px dashed var(--line); padding-top:8px}
+  details.model{margin-top:6px; font-size:11px; color:var(--dim)}
+  details.model summary{cursor:pointer}
+  details.model code{color:var(--fg); font-size:11px}
+
+  /* ── 右侧参数面板 ─────────────────────── */
+  #panel{
+    position:fixed; z-index:6;
+    top:max(12px, env(safe-area-inset-top,0px));
+    right:max(12px, env(safe-area-inset-right,0px));
+    width:min(320px, calc(100vw - 32px));
+    max-height:calc(100vh - 120px);
+    overflow-y:auto;
+    padding:14px 16px;
+  }
+  #panel header{display:flex; align-items:center; justify-content:space-between; margin-bottom:6px}
+  #panel h2{margin:0; font-size:15px}
+  #pClose{
+    background:none; border:1px solid var(--line); color:var(--dim); border-radius:6px;
+    width:26px; height:26px; cursor:pointer; font-size:14px; line-height:1;
+  }
+  #pClose:hover{color:var(--fg); border-color:var(--dim)}
+  .srow{margin:10px 0}
+  .srow label{display:flex; justify-content:space-between; font-size:12px; color:var(--dim); margin-bottom:3px}
+  .srow label b{color:var(--fg); font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%; accent-color:var(--accent); height:22px}
+  #pStats{
+    margin-top:10px; font-size:12px; border-top:1px solid var(--line); padding-top:8px;
+    display:grid; grid-template-columns:auto 1fr; gap:3px 10px; font-variant-numeric:tabular-nums;
+  }
+  #pStats .k{color:var(--dim)}
+  #pStats .st-ok{color:var(--ok)} #pStats .st-crit{color:var(--warn)} #pStats .st-bad{color:var(--bad)}
+  #pNbr{margin-top:8px; font-size:12px; border-top:1px solid var(--line); padding-top:8px; display:none}
+  #pNbr .n{padding:3px 0; color:var(--dim); font-variant-numeric:tabular-nums}
+  #pNbr .n b{color:var(--fg)}
+  .note{font-size:11px; color:var(--dim); margin-top:10px}
+
+  /* ── 底部时间轴 ───────────────────────── */
+  #tlbar{
+    position:fixed; z-index:5;
+    left:max(12px, env(safe-area-inset-left,0px));
+    right:max(12px, env(safe-area-inset-right,0px));
+    bottom:max(12px, env(safe-area-inset-bottom,0px));
+    display:flex; align-items:center; gap:10px;
+    padding:10px 14px;
+  }
+  #tlbar .cap{font-size:12px; color:var(--dim); white-space:nowrap}
+  #tl{flex:1; min-width:0}
+  #tlLabel{font-size:12px; color:var(--fg); font-variant-numeric:tabular-nums; white-space:nowrap; min-width:86px; text-align:center}
+  #tlbar button{
+    background:var(--panel2); border:1px solid var(--line); color:var(--fg);
+    border-radius:6px; padding:5px 10px; font-size:12px; cursor:pointer; white-space:nowrap;
+  }
+  #tlbar button:hover{border-color:var(--accent); color:var(--accent)}
+  #replay{
+    position:fixed; z-index:5; left:50%; transform:translateX(-50%);
+    bottom:calc(max(12px, env(safe-area-inset-bottom,0px)) + 58px);
+    padding:5px 14px; font-size:12px; color:var(--warn);
+    background:rgba(255,194,71,.10); border:1px solid rgba(255,194,71,.5); border-radius:20px;
+  }
+  @media (max-width:640px){
+    #hud{width:calc(100vw - 32px); padding:10px 12px}
+    #hud .legend, #hint, details.model{display:none}
+    #panel{top:auto; bottom:calc(max(12px, env(safe-area-inset-bottom,0px)) + 64px); max-height:46vh}
+  }
+</style>
+
+<div id="stage"></div>
+
+<div id="hud" class="card">
+  <h1>盐矿采卤布置模拟</h1>
+  <div class="sub">滚轮缩放 · 拖拽平移 · 拖动井位改坐标 · 点选井口展开参数</div>
+  <div class="legend">
+    <span><i class="dotOk"></i>正常</span>
+    <span><i class="dotWarn"></i>临界（矿柱余量&lt;25m）</span>
+    <span><i class="dotBad"></i>重叠（压产）</span>
+    <span><i class="dotRing"></i>虚线圈＝控制圈（R+矿柱/2）</span>
+  </div>
+  <div id="warns"></div>
+  <label class="toggle"><input type="checkbox" id="chkAll"> 显示全部采卤圈</label>
+  <div id="hint">演示：选中 <b>W2</b>，把卤水浓度从 200 缓慢调高 —— 两侧控制圈先进入<b style="color:var(--warn)">临界</b>，继续升高触发<b style="color:var(--bad)">重叠</b>并压低产量。拖动底部时间轴可回看每一刻。</div>
+  <details class="model">
+    <summary>计算模型</summary>
+    <div>采卤半径 <code>R = 150·√(t/30)·√(210/c)</code>（t＝盐层厚度 m，c＝浓度 g/L）</div>
+    <div>保护矿柱 <code>P = 20 + 1700/t·(c/210)^2.5</code>（取邻井较薄者、较高浓度）</div>
+    <div>控制圈 <code>C = R + P/2</code>；余量 <code>m = D − R₁ − R₂ − P</code>，m&lt;25 临界，m&lt;0 重叠。</div>
+  </details>
+</div>
+
+<aside id="panel" class="card" hidden>
+  <header><h2 id="pTitle">井参数</h2><button id="pClose" title="关闭">✕</button></header>
+  <div class="srow">
+    <label>盐层顶板深度 <b id="vTop"></b></label>
+    <input id="sTop" type="range" min="500" max="1200" step="1">
+  </div>
+  <div class="srow">
+    <label>盐层底板深度 <b id="vBot"></b></label>
+    <input id="sBot" type="range" min="500" max="1250" step="1">
+  </div>
+  <div class="srow">
+    <label>卤水浓度 <b id="vConc"></b></label>
+    <input id="sConc" type="range" min="120" max="320" step="1">
+  </div>
+  <div id="pStats"></div>
+  <div id="pNbr"></div>
+  <p class="note">盐层越薄、浓度越高 → 采卤半径越小、矿柱越宽。重叠时该井产量按侵入深度压低（最多 −60%/邻井）。</p>
+</aside>
+
+<div id="replay" hidden>⏪ 正在回看历史快照 —— 此刻起修改参数将从该点分叉</div>
+
+<footer id="tlbar" class="card">
+  <span class="cap">时间轴</span>
+  <input id="tl" type="range" min="0" max="0" value="0" step="1">
+  <span id="tlLabel">#1 / 1</span>
+  <button id="btnLatest" title="跳到最新状态">回最新 ⏭</button>
+  <button id="btnReset" title="恢复三口井的预置布局">重置预置</button>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pixi.js/7.4.0/pixi.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi-viewport@5.0.2/dist/pixi_viewport.umd.cjs"></script>
+<script>
+(function(){
+"use strict";
+
+/* ═══════════ 数据与模型 ═══════════ */
+const PRESET = [
+  {id:"W1", x:-450, y:0, top:760, bottom:792, conc:185},
+  {id:"W2", x:   0, y:0, top:745, bottom:778, conc:200},
+  {id:"W3", x: 450, y:0, top:770, bottom:799, conc:195},
+];
+const STATION = {x:0, y:330};
+const ADJ = 700;              // 相邻井判定距离 (m)
+const CRIT = 25;              // 临界余量阈值 (m)
+const COL = {ok:0x39d98a, crit:0xffc247, bad:0xff5a5a, pipe:0x3a4b5c, flow:0x7fd4ff, txt:0xdbe6f0};
+
+let wells = PRESET.map(w => ({...w}));
+let pairs = [];               // 计算出的相邻井对
+let selected = -1;
+let showAll = false;
+
+const clamp = (v,a,b)=>Math.min(b,Math.max(a,v));
+const thick = w => w.bottom - w.top;
+const radius = w => clamp(150*Math.sqrt(thick(w)/30)*Math.sqrt(210/w.conc), 30, 240);
+const pillar = (a,b) => 20 + (1700/Math.min(thick(a),thick(b))) * Math.pow(Math.max(a.conc,b.conc)/210, 2.5);
+const dist = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
+const baseQ = w => 40 + 1.2*thick(w)*(w.conc/210);
+
+function compute(){
+  wells.forEach(w=>{ w.R = radius(w); w.C = w.R; w.Q0 = baseQ(w); w.Q = w.Q0; w.status = "ok"; w.pen = 0; });
+  pairs = [];
+  for(let i=0;i<wells.length;i++) for(let j=i+1;j<wells.length;j++){
+    const a=wells[i], b=wells[j], D=dist(a,b);
+    if(D>ADJ) continue;
+    const P = pillar(a,b);
+    const margin = D - a.R - b.R - P;
+    const st = margin<0 ? "bad" : (margin<CRIT ? "crit" : "ok");
+    pairs.push({i,j,D,P,margin,st});
+    a.C = Math.max(a.C, a.R + P/2);
+    b.C = Math.max(b.C, b.R + P/2);
+    for(const w of [a,b]) if(st==="bad") w.status="bad"; else if(st==="crit" && w.status!=="bad") w.status="crit";
+    if(margin<0){                       // 重叠 → 压低双方产量
+      const cut = 0.6*clamp(-margin/40, 0, 1);
+      a.Q *= (1-cut); b.Q *= (1-cut);
+      a.pen = Math.max(a.pen, cut); b.pen = Math.max(b.pen, cut);
+    }
+  }
+  wells.forEach(w=>{ if(w.C===w.R) w.C = w.R + (20+1700/thick(w)*Math.pow(w.conc/210,2.5))/2; });
+}
+
+/* ═══════════ Pixi 场景 ═══════════ */
+const app = new PIXI.Application({
+  background:0x0d1319, antialias:true, resizeTo:window,
+  resolution:window.devicePixelRatio||1, autoDensity:true,
+});
+document.getElementById("stage").appendChild(app.view);
+
+const viewport = new pixi_viewport.Viewport({
+  screenWidth:innerWidth, screenHeight:innerHeight,
+  worldWidth:6000, worldHeight:6000,
+  events:app.renderer.events,
+});
+app.stage.addChild(viewport);
+viewport.drag().pinch().wheel({smooth:3}).decelerate({friction:0.94})
+        .clampZoom({minScale:0.25, maxScale:4});
+function frame(){ viewport.moveCenter(0,90); viewport.setZoom(Math.min(innerWidth/1560, innerHeight/940)); }
+frame();
+addEventListener("resize", ()=>viewport.resize(innerWidth, innerHeight));
+
+const gridL  = new PIXI.Container();
+const pipeL  = new PIXI.Container();
+const circL  = new PIXI.Container();
+const lensL  = new PIXI.Container();
+const wellL  = new PIXI.Container();
+const textL  = new PIXI.Container();
+viewport.addChild(gridL, pipeL, circL, lensL, wellL, textL);
+
+/* 网格（静态，只画一次） */
+(function grid(){
+  const g = new PIXI.Graphics();
+  for(let v=-2000; v<=2000; v+=100){
+    const major = v%500===0;
+    g.lineStyle(major?1.4:0.7, major?0x24303e:0x18222d, major?0.9:0.7);
+    g.moveTo(v,-2000).lineTo(v,2000).moveTo(-2000,v).lineTo(2000,v);
+  }
+  g.lineStyle(0); gridL.addChild(g);
+  const t = new PIXI.Text("单位：m（网格 100m）", {fontSize:13, fill:0x4b5f73, fontFamily:"sans-serif"});
+  t.position.set(-1490,-870); t.scale.set(1.6); gridL.addChild(t);
+})();
+
+function dashedCircle(g, cx, cy, r, dash, gap){
+  const circ = 2*Math.PI*r, n = Math.max(8, Math.floor(circ/(dash+gap)));
+  const step = 2*Math.PI/n, da = dash/(dash+gap)*step;
+  for(let k=0;k<n;k++){
+    const a0=k*step, a1=a0+da;
+    g.moveTo(cx+Math.cos(a0)*r, cy+Math.sin(a0)*r);
+    g.arc(cx, cy, r, a0, a1);
+  }
+}
+function dashedLine(g, x1,y1,x2,y2, dash, gap){
+  const L=Math.hypot(x2-x1,y2-y1), ux=(x2-x1)/L, uy=(y2-y1)/L;
+  for(let s=0;s<L;s+=dash+gap){
+    const e=Math.min(L,s+dash);
+    g.moveTo(x1+ux*s,y1+uy*s).lineTo(x1+ux*e,y1+uy*e);
+  }
+}
+function lens(g, a, b){           // 两控制圈交集透镜
+  const dx=b.x-a.x, dy=b.y-a.y, d=Math.hypot(dx,dy);
+  if(d>=a.C+b.C || d<=Math.abs(a.C-b.C) || d===0) return;
+  const x=(d*d + a.C*a.C - b.C*b.C)/(2*d), h2=a.C*a.C-x*x;
+  if(h2<=0) return;
+  const h=Math.sqrt(h2), px=a.x+dx*x/d, py=a.y+dy*x/d;
+  const ix1=px-dy*h/d, iy1=py+dx*h/d, ix2=px+dy*h/d, iy2=py-dx*h/d;
+  const pts=[], N=24, TAU=2*Math.PI;
+  // 取经过 mid 方向（朝向另一圆心）的那段弧
+  const arc=(cx,cy,r,s,e,mid)=>{
+    let dA=((e-s)%TAU+TAU)%TAU;
+    const m=((mid-s)%TAU+TAU)%TAU;
+    if(m>dA) dA-=TAU;
+    for(let k=0;k<=N;k++){const t=s+dA*k/N; pts.push(cx+Math.cos(t)*r, cy+Math.sin(t)*r);}
+  };
+  arc(a.x,a.y,a.C, Math.atan2(iy1-a.y,ix1-a.x), Math.atan2(iy2-a.y,ix2-a.x), Math.atan2(dy,dx));
+  arc(b.x,b.y,b.C, Math.atan2(iy2-b.y,ix2-b.x), Math.atan2(iy1-b.y,ix1-b.x), Math.atan2(-dy,-dx));
+  g.drawPolygon(pts);
+}
+
+const txt = (s,size,color)=>new PIXI.Text(s,{fontSize:size,fill:color,fontFamily:'"Segoe UI","Microsoft YaHei",sans-serif',fontWeight:"600"});
+
+/* ═══════════ 渲染 ═══════════ */
+let renderQueued=false;
+function requestRender(){ if(renderQueued) return; renderQueued=true;
+  requestAnimationFrame(()=>{ renderQueued=false; render(); }); }
+
+function render(){
+  compute();
+  for(const L of [pipeL,circL,lensL,wellL,textL])
+    L.removeChildren().forEach(c=>c.destroy({children:true}));
+
+  /* 输卤管：井 → 集卤站 */
+  const pg=new PIXI.Graphics();
+  for(const w of wells){
+    pg.lineStyle(7,COL.pipe,1).moveTo(w.x,w.y).lineTo(STATION.x,STATION.y);
+    pg.lineStyle(2,COL.flow,0.9); dashedLine(pg,w.x,w.y,STATION.x,STATION.y,10,8);
+  }
+  pipeL.addChild(pg);
+  const st=new PIXI.Graphics();
+  st.beginFill(0x1c2a38).lineStyle(2,COL.flow,0.9).drawRoundedRect(STATION.x-46,STATION.y-20,92,40,8).endFill();
+  pipeL.addChild(st);
+  const stT=txt("集卤站",15,0x9fd8f2); stT.anchor.set(0.5); stT.position.set(STATION.x,STATION.y); pipeL.addChild(stT);
+  const plT=txt("输卤管",12,0x5f7a8f); plT.anchor.set(0.5,1.4); plT.position.set(STATION.x-150,STATION.y-95); pipeL.addChild(plT);
+
+  /* 采卤圈：选中井 / 异常井 / 全部显示开关 */
+  const cg=new PIXI.Graphics();
+  wells.forEach((w,i)=>{
+    const hot = w.status!=="ok" || i===selected || showAll;
+    if(!hot) return;
+    const col = COL[w.status];
+    cg.lineStyle(0);
+    cg.beginFill(col, w.status==="ok"?0.05:0.09).drawCircle(w.x,w.y,w.C).endFill();
+    cg.beginFill(col, 0.10).drawCircle(w.x,w.y,w.R).endFill();
+    cg.lineStyle(2.2, col, 0.95); dashedCircle(cg, w.x, w.y, w.C, 14, 9);
+    cg.lineStyle(1.4, col, 0.8).drawCircle(w.x,w.y,w.R);
+  });
+  circL.addChild(cg);
+
+  /* 重叠透镜 */
+  const lg=new PIXI.Graphics();
+  for(const p of pairs){
+    if(p.st!=="bad") continue;
+    lg.lineStyle(2,COL.bad,0.95).beginFill(COL.bad,0.42);
+    lens(lg, wells[p.i], wells[p.j]);
+    lg.endFill();
+  }
+  lensL.addChild(lg);
+
+  /* 井口装置 */
+  wells.forEach((w,i)=>{
+    const col=COL[w.status], c=new PIXI.Container();
+    c.position.set(w.x,w.y); c.eventMode="static"; c.cursor="pointer";
+    c.hitArea=new PIXI.Circle(0,0,30);
+    const g=new PIXI.Graphics();
+    if(i===selected) g.lineStyle(3,0xffffff,0.85).drawCircle(0,0,24);
+    g.lineStyle(3,col,1).beginFill(0x101a24).drawCircle(0,0,15).endFill();
+    g.lineStyle(2,0xdbe6f0,0.9).drawCircle(0,0,6)
+     .moveTo(-20,0).lineTo(-15,0).moveTo(15,0).lineTo(20,0)
+     .moveTo(0,-20).lineTo(0,-15).moveTo(0,15).lineTo(0,20);
+    g.lineStyle(1.5,col,0.9).drawRect(-7,-30,14,9);          // 井口装置小阀箱
+    c.addChild(g);
+    c.on("pointerdown", e=>startWellDrag(i,e));
+    wellL.addChild(c);
+
+    const name=txt(w.id,15,i===selected?0xffffff:COL.txt); name.anchor.set(0.5,0); name.position.set(w.x,w.y+34); textL.addChild(name);
+    const q=txt("Q "+w.Q.toFixed(0)+" m³/h",12,w.pen>0?COL.bad:0x8ba0b4);
+    q.anchor.set(0.5,0); q.position.set(w.x,w.y+54); textL.addChild(q);
+  });
+
+  /* 相邻井：距离 + 矿柱标注（选中相关或异常时） */
+  for(const p of pairs){
+    const a=wells[p.i], b=wells[p.j];
+    const hot = p.st!=="ok" || p.i===selected || p.j===selected || showAll;
+    if(!hot) continue;
+    const col=COL[p.st];
+    const mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
+    const s=txt(`D ${p.D.toFixed(0)}m ｜ 矿柱≥${p.P.toFixed(0)}m ｜ 余量 ${p.margin.toFixed(0)}m`,12,col);
+    s.anchor.set(0.5,1.2); s.position.set(mx,my);
+    const bg=new PIXI.Graphics();
+    bg.beginFill(0x0d1319,0.72).drawRoundedRect(mx-s.width/2-6, my-s.height-4, s.width+12, s.height+6, 5).endFill();
+    textL.addChild(bg,s);
+  }
+
+  updateWarns(); updatePanel();
+}
+
+/* ═══════════ 井拖拽 ═══════════ */
+let drag=null, wellGesture=false;
+function startWellDrag(i,e){
+  wellGesture=true;
+  select(i);
+  drag={i, moved:false};
+  viewport.plugins.pause("drag");
+  const move=ev=>{
+    const p=viewport.toWorld(ev.global.x, ev.global.y);
+    const w=wells[drag.i];
+    if(Math.hypot(p.x-w.x,p.y-w.y)>3) drag.moved=true;
+    w.x=Math.round(clamp(p.x,-1400,1400)); w.y=Math.round(clamp(p.y,-800,700));
+    requestRender(); scheduleRecord();
+  };
+  const up=()=>{
+    viewport.plugins.resume("drag");
+    viewport.off("pointermove",move); viewport.off("pointerup",up); viewport.off("pointerupoutside",up);
+    if(drag.moved) record();
+    drag=null;
+  };
+  viewport.on("pointermove",move).on("pointerup",up).on("pointerupoutside",up);
+}
+viewport.on("clicked", ()=>{ if(wellGesture){ wellGesture=false; return; } select(-1); });
+viewport.on("drag-start", ()=>{ wellGesture=false; });
+
+/* ═══════════ 参数面板 ═══════════ */
+const $=id=>document.getElementById(id);
+const panel=$("panel");
+function select(i){
+  selected=i;
+  panel.hidden = i<0;
+  if(i>=0) syncPanelInputs();
+  requestRender();
+}
+$("pClose").onclick=()=>select(-1);
+
+function syncPanelInputs(){
+  const w=wells[selected]; if(!w) return;
+  $("pTitle").textContent=w.id+" 井口参数";
+  $("sTop").value=w.top; $("sBot").value=w.bottom; $("sConc").value=w.conc;
+  $("vTop").textContent=w.top+" m"; $("vBot").textContent=w.bottom+" m"; $("vConc").textContent=w.conc+" g/L";
+}
+function bindSlider(id, fn){
+  $(id).addEventListener("input", e=>{
+    const w=wells[selected]; if(!w) return;
+    fn(w, +e.target.value);
+    if(w.bottom<w.top+2) w.bottom=w.top+2;
+    if(w.top>w.bottom-2) w.top=w.bottom-2;
+    syncPanelInputs(); requestRender(); scheduleRecord();
+  });
+  $(id).addEventListener("change", ()=>record());
+}
+bindSlider("sTop",(w,v)=>w.top=v);
+bindSlider("sBot",(w,v)=>w.bottom=v);
+bindSlider("sConc",(w,v)=>w.conc=v);
+
+const STNAME={ok:"正常",crit:"临界",bad:"重叠"};
+const STCLS={ok:"st-ok",crit:"st-crit",bad:"st-bad"};
+function updatePanel(){
+  const w=wells[selected]; if(!w||panel.hidden) return;
+  const rows=[
+    ["盐层厚度", thick(w).toFixed(0)+" m"],
+    ["井位坐标", `(${w.x.toFixed(0)}, ${w.y.toFixed(0)})`],
+    ["采卤半径 R", w.R.toFixed(1)+" m"],
+    ["控制圈 C", w.C.toFixed(1)+" m"],
+    ["基准产量", w.Q0.toFixed(1)+" m³/h"],
+    ["实际产量", `<b class="${w.pen>0?"st-bad":"st-ok"}">${w.Q.toFixed(1)} m³/h${w.pen>0?"（−"+(w.pen*100).toFixed(0)+"%）":""}</b>`],
+    ["状态", `<b class="${STCLS[w.status]}">${STNAME[w.status]}</b>`],
+  ];
+  $("pStats").innerHTML=rows.map(r=>`<span class="k">${r[0]}</span><span>${r[1]}</span>`).join("");
+  const nb=pairs.filter(p=>p.i===selected||p.j===selected);
+  const el=$("pNbr");
+  if(nb.length){
+    el.style.display="block";
+    el.innerHTML="<b style='font-size:12px'>相邻井</b>"+nb.map(p=>{
+      const o=wells[p.i===selected?p.j:p.i];
+      return `<div class="n">${w.id}–${o.id}：距离 <b>${p.D.toFixed(0)}m</b> · 矿柱需 <b>${p.P.toFixed(0)}m</b> · 余量 <b class="${STCLS[p.st]}">${p.margin.toFixed(0)}m</b></div>`;
+    }).join("");
+  } else el.style.display="none";
+}
+
+/* ═══════════ 告警 ═══════════ */
+function updateWarns(){
+  const el=$("warns"), msgs=[];
+  for(const p of pairs){
+    const a=wells[p.i].id, b=wells[p.j].id;
+    if(p.st==="bad") msgs.push(`<div class="w">⛔ ${a}–${b} 控制圈重叠 ${(-p.margin).toFixed(0)}m，双方产量已压低</div>`);
+    else if(p.st==="crit") msgs.push(`<div class="w crit">⚠ ${a}–${b} 矿柱余量仅 ${p.margin.toFixed(0)}m，接近临界</div>`);
+  }
+  el.innerHTML=msgs.join(""); el.style.display=msgs.length?"flex":"none";
+}
+
+/* ═══════════ 历史时间轴 ═══════════ */
+let history=[], hIndex=0, recTimer=null;
+const snap=()=>({wells:wells.map(w=>({x:w.x,y:w.y,top:w.top,bottom:w.bottom,conc:w.conc}))});
+function apply(s){ s.wells.forEach((v,i)=>Object.assign(wells[i],v));
+  if(selected>=0) syncPanelInputs(); requestRender(); }
+function record(){
+  const s=snap();
+  if(hIndex===history.length-1 && history.length &&
+     JSON.stringify(history[hIndex])===JSON.stringify(s)) { syncTimeline(); return; }
+  if(hIndex<history.length-1) history.length=hIndex+1;   // 分叉：截断未来
+  history.push(s); hIndex=history.length-1;
+  if(history.length>400){ history.shift(); hIndex--; }
+  syncTimeline();
+}
+function scheduleRecord(){ if(recTimer) return;
+  recTimer=setTimeout(()=>{recTimer=null; record();},350); }
+function syncTimeline(){
+  const tl=$("tl");
+  tl.max=history.length-1; tl.value=hIndex;
+  $("tlLabel").textContent=`#${hIndex+1} / ${history.length}`;
+  $("replay").hidden = hIndex>=history.length-1;
+}
+$("tl").addEventListener("input", e=>{
+  hIndex=+e.target.value;
+  apply(history[hIndex]); syncTimeline();
+});
+$("btnLatest").onclick=()=>{ hIndex=history.length-1; apply(history[hIndex]); syncTimeline(); };
+$("btnReset").onclick=()=>{ wells=PRESET.map(w=>({...w})); select(-1); record(); };
+$("chkAll").onchange=e=>{ showAll=e.target.checked; requestRender(); };
+
+/* ═══════════ 启动 ═══════════ */
+record();
+render();
+})();
+</script>
