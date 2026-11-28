@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>元宵花灯巡游 · 让行与贴身窄口</title>
+<style>
+  :root {
+    --bg: #0c0f1a; --panel: #171b2c; --line: #2c3250;
+    --fg: #eef2ff; --muted: #9aa6c8; --gold: #f0c060; --red: #d94a44;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; padding: 14px 16px 18px; gap: 10px; }
+  header { width: 100%; max-width: 1280px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: 1px; color: var(--gold); font-weight: 700; }
+  h1 .sub { font-size: 13px; color: var(--muted); font-weight: 400; margin-left: 8px; }
+  #status { font-size: 12.5px; color: var(--muted); margin-left: auto; }
+  #stage {
+    width: 100%; max-width: 1280px; position: relative; border-radius: 14px; overflow: hidden;
+    border: 1px solid var(--line); box-shadow: 0 12px 40px rgba(0,0,0,.45); cursor: crosshair; touch-action: none;
+  }
+  #stage canvas { display: block; width: 100%; height: auto; }
+  #hint {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    pointer-events: none; font-size: 16px; color: #ffe6b8; background: rgba(12,15,26,.35);
+    text-shadow: 0 2px 10px rgba(0,0,0,.7);
+  }
+  .controls {
+    width: 100%; max-width: 1280px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 10px 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  button {
+    background: linear-gradient(180deg, #2b3357, #222845); color: var(--fg); border: 1px solid #3a4470;
+    border-radius: 9px; padding: 7px 14px; font-size: 14px; cursor: pointer; font-family: inherit;
+  }
+  button:hover { border-color: var(--gold); color: var(--gold); }
+  #timeline { flex: 1 1 320px; accent-color: var(--gold); cursor: pointer; }
+  #timeLabel { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted); min-width: 96px; text-align: right; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); width: 100%; max-width: 1280px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+  .note { width: 100%; max-width: 1280px; font-size: 12.5px; color: var(--muted); line-height: 1.7; }
+  .note b { color: #cdd8ff; font-weight: 600; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>元宵花灯巡游<span class="sub">拖出路线 · 让行错身 · 贴身窄口 · 时间轴可回溯</span></h1>
+    <div id="status">正在初始化…</div>
+  </header>
+
+  <div id="stage">
+    <div id="hint">按住鼠标从左向右拖出一条巡游路线（预置路线已就绪，可直接观看或重画）</div>
+  </div>
+
+  <div class="controls">
+    <button id="play">⏸ 暂停</button>
+    <button id="restart">⟲ 从头</button>
+    <button id="preset">预置路线</button>
+    <input id="timeline" type="range" min="0" max="100" value="0" step="1">
+    <span id="timeLabel">0.0s</span>
+  </div>
+
+  <div class="legend">
+    <span><i class="dot" style="background:#6f86b8"></i>行进</span>
+    <span><i class="dot" style="background:#ff5a5a"></i>让行（单灯窄道刹停靠边）</span>
+    <span><i class="dot" style="background:#ffc24d"></i>靠边（内侧减速贴边）</span>
+    <span><i class="dot" style="background:#7affc6"></i>掠过（外侧超车）</span>
+    <span><i class="dot" style="background:radial-gradient(circle,#ffd9a0,transparent)"></i>光晕：拥挤收窄变暗 · 疏开展宽变亮</span>
+  </div>
+
+  <div class="note">
+    <b>三处对照点（沿一次拖动依次经过）：</b>① <b>宽街</b> 队形顺畅、光晕饱满 → ② <b>窄口·让行</b> 路面只容一灯，后灯刹停靠边、前灯掠过 →
+    ③ <b>回旋广场</b> 队形随弯道弯折 → ④ <b>窄口·贴身</b> 口宽 168px 恰等于两灯身位之和(84+84)，两灯贴边填满路面、不重叠地通过。
+    谁让谁由当时的先后与内/外弯、路面宽窄共同决定。<b>拖动时间轴</b>：每盏灯的位置、让行状态徽标、光晕强弱都会精确回到那一帧。
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/pixi.js@8.6.6/dist/pixi.min.js"></script>
+  <script src="sim.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
