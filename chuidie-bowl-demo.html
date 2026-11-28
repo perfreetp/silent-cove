@@ -1,0 +1,533 @@
+<title>锤揲银碗 · 卷合演示</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{
+  --bg:#0d1016; --panel:#151a23; --panel2:#1b2230; --fg:#e8ecf3; --muted:#98a4b8;
+  --accent:#d4a94e; --ok:#3ecf8e; --bad:#ff5a4e; --warn:#ff9f43; --line:#2a3342;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light){
+  :root:not([data-theme="dark"]){
+    --bg:#eef1f6; --panel:#ffffff; --panel2:#f3f5f9; --fg:#1c2330; --muted:#5b6a80;
+    --accent:#a87e22; --ok:#0f9d63; --bad:#d63a2e; --warn:#c46a08; --line:#d8dee8;
+    color-scheme:light;
+  }
+}
+:root[data-theme="light"]{
+  --bg:#eef1f6; --panel:#ffffff; --panel2:#f3f5f9; --fg:#1c2330; --muted:#5b6a80;
+  --accent:#a87e22; --ok:#0f9d63; --bad:#d63a2e; --warn:#c46a08; --line:#d8dee8;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+body{
+  background:var(--bg); color:var(--fg);
+  font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));
+  padding-right:max(16px, env(safe-area-inset-right, 0px));
+  padding-block:14px;
+  min-height:100vh; display:flex; flex-direction:column; gap:12px;
+}
+header h1{font-size:20px; margin:0}
+header p{margin:4px 0 0; color:var(--muted); font-size:13px}
+main{flex:1; display:flex; gap:14px; min-height:0; flex-wrap:wrap}
+#view{position:relative; flex:1 1 560px; min-height:480px; border-radius:12px; overflow:hidden;
+  border:1px solid var(--line); background:#0a0d12}
+#scene{width:100%; height:100%; display:block; touch-action:none; outline:none}
+#seamLabel{
+  position:absolute; pointer-events:none; transform:translate(-50%,-130%);
+  font-size:12.5px; font-weight:600; padding:3px 9px; border-radius:20px; white-space:nowrap;
+  background:rgba(10,14,20,.78); border:1px solid var(--line); color:var(--fg);
+}
+#seamLabel.bad{color:#ff8d84; border-color:#7a2d28}
+#seamLabel.ok{color:#5fe3a8; border-color:#1f6b4a}
+#seamLabel.warn{color:#ffbe75; border-color:#7a4d16}
+#panel{flex:0 1 330px; display:flex; flex-direction:column; gap:10px; min-width:min(330px,100%)}
+.card{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px}
+.card h2{font-size:13px; margin:0 0 8px; color:var(--muted); font-weight:600; letter-spacing:.4px}
+.row{display:flex; justify-content:space-between; align-items:baseline; font-size:13.5px; padding:2.5px 0}
+.row b{font-variant-numeric:tabular-nums}
+.bar{position:relative; height:8px; background:var(--panel2); border:1px solid var(--line); border-radius:6px; margin:6px 0 2px}
+.bar .fill{position:absolute; inset:0 auto 0 0; width:0%; border-radius:6px; background:var(--accent); transition:width .08s linear}
+.bar.hard .fill{background:linear-gradient(90deg,#c98a2d,#e04b3a)}
+.tick{position:absolute; top:-3px; bottom:-3px; width:2px; background:var(--muted); opacity:.8}
+.tick.close{background:var(--ok)}
+.ticks{display:flex; justify-content:space-between; font-size:10.5px; color:var(--muted); margin-bottom:4px}
+.ok{color:var(--ok)} .bad{color:var(--bad)} .warn{color:var(--warn)}
+.btns{display:flex; gap:8px; margin-top:10px}
+button{
+  flex:1; padding:9px 10px; font-size:14px; font-weight:600; border-radius:9px; cursor:pointer;
+  border:1px solid var(--accent); background:var(--accent); color:#14100a;
+}
+button.ghost{background:transparent; color:var(--fg); border-color:var(--line)}
+button:active{transform:translateY(1px)}
+#uiHint{font-size:13px; line-height:1.55; margin:0; min-height:2.6em}
+.small{font-size:12px; color:var(--muted); line-height:1.7}
+.small b{color:var(--fg); font-weight:600}
+.dot{display:inline-block; width:9px; height:9px; border-radius:50%; vertical-align:-1px; margin:0 3px}
+footer{
+  display:flex; align-items:center; gap:12px; background:var(--panel);
+  border:1px solid var(--line); border-radius:12px; padding:10px 14px; font-size:13px;
+}
+footer .cap{color:var(--muted); white-space:nowrap}
+#stepSlider{flex:1; accent-color:var(--accent); min-width:60px}
+#stepLabel{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:46%; font-variant-numeric:tabular-nums}
+@media (max-width:880px){
+  main{flex-direction:column}
+  #view{min-height:56vh}
+  #stepLabel{max-width:38%}
+}
+</style>
+
+<header>
+  <h1>锤揲打胎 · 银碗器形展开与卷合</h1>
+  <p>拖动扇形银片两条<b style="color:var(--accent)">金色直边</b>往中间卷合,让平面网格贴上碗胎、接缝闭合。银片越卷越硬,卷不动了点「退火」。</p>
+</header>
+
+<main>
+  <div id="view">
+    <canvas id="scene"></canvas>
+    <div id="seamLabel" hidden></div>
+  </div>
+  <div id="panel">
+    <section class="card">
+      <h2>卷合状态</h2>
+      <div class="row"><span>卷合角度 θ</span><b id="uiTheta">0.0°</b></div>
+      <div class="bar"><div class="fill" id="thetaFill"></div>
+        <i class="tick" style="left:83.6%"></i><i class="tick close" style="left:88.8%"></i>
+      </div>
+      <div class="ticks"><span>0°</span><span>贴模 171°</span><span>闭合 182°</span><span>极限 205°</span></div>
+      <div class="row"><span>接缝状态</span><b id="uiSeam">—</b></div>
+      <div class="row"><span>预置展开图</span><b>扇形角 291.2°</b></div>
+      <div class="row"><span>碗口实际需要</span><b>295.2°(少 4.0°)</b></div>
+    </section>
+    <section class="card">
+      <h2>材料状态</h2>
+      <div class="row"><span>加工硬化</span><b id="uiHard">0%</b></div>
+      <div class="bar hard"><div class="fill" id="hardFill"></div></div>
+      <div class="row"><span>屈服强度</span><b id="uiYield">55 MPa</b></div>
+      <div class="row"><span>本炉次可卷余量</span><b id="uiDuct">172°</b></div>
+      <div class="row"><span>退火次数</span><b id="uiAnneal">0 次</b></div>
+      <div class="btns">
+        <button id="btnAnneal">🔥 退火</button>
+        <button id="btnReset" class="ghost">↺ 复位</button>
+      </div>
+    </section>
+    <section class="card"><h2>提示</h2><p id="uiHint"></p></section>
+    <section class="card small">
+      <span class="dot" style="background:#ff4b3e"></span>接缝两侧对应点(未对齐)&nbsp;
+      <span class="dot" style="background:#3ecf8e"></span>已逐点吸附&nbsp;
+      <span class="dot" style="background:#ff9f43"></span>叠边<br>
+      红弧 = 缝隙宽度高亮;橙弧 = 卷过头的叠边。<br>
+      拖动下方<b>步骤条</b>可回到任意一步:卷合角度、硬化累积与接缝缝隙一并回到当时状态。
+    </section>
+  </div>
+</main>
+
+<footer>
+  <span class="cap">步骤条</span>
+  <input type="range" id="stepSlider" min="0" max="0" value="0" step="1">
+  <span id="stepLabel">1/1 · 初始</span>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babylonjs/6.49.0/babylon.js"></script>
+<script>
+(function(){
+"use strict";
+/* ---------------- 几何与工艺参数 ---------------- */
+const SIN_A = 0.82, COS_A = Math.sqrt(1 - SIN_A*SIN_A); // 碗胎锥半角
+const R_RIM = 60, R_BASE = 22;                          // 碗口/碗底半径 mm
+const S_OUT = R_RIM / SIN_A, S_IN = R_BASE / SIN_A;     // 扇形外/内半径(斜边)
+const TH_P  = 2*Math.PI*SIN_A - 0.07;                   // 预置扇形角 rad(比所需少 ~4°)
+const C     = 0.00105;                                  // 卷合角 → sin(锥半角) 的映射
+const TH_FIT   = (1 - SIN_A) / C;                       // 171.4° 贴合碗模
+const TH_CLOSE = (1 - TH_P/(2*Math.PI)) / C;            // 182.0° 接缝闭合
+const TH_MAX   = 205;                                   // 几何极限(再卷无意义)
+const D0 = 172;             // 每炉次可卷总余量(°):第一次只能到 172° → 差一条缝
+const ANNEAL_RECOVER = 18;  // 每次退火回复的硬化量
+const SNAP_MM = 1.2;        // 吸附阈值 mm
+const SHEET_X0 = 185;       // 平铺时银片中心x
+const NU = 64, NV = 28;     // 网格细分
+
+const gapAt = t => S_OUT * (2*Math.PI*(1 - t*C) - TH_P); // 接缝缝隙 mm(负=叠边)
+const smooth01 = x => { x = Math.max(0, Math.min(1, x)); return x*x*(3-2*x); };
+
+/* ---------------- 状态 ---------------- */
+const state = { theta:0, H:0, anneals:0, thetaMaxCamp:0 };
+let annealFlash = 0, prevSeam = "open";
+
+/* ---------------- 场景 ---------------- */
+const canvas = document.getElementById("scene");
+const engine = new BABYLON.Engine(canvas, true, { stencil:true });
+const scene  = new BABYLON.Scene(engine);
+scene.clearColor = new BABYLON.Color4(0.055, 0.065, 0.085, 1);
+
+const camera = new BABYLON.ArcRotateCamera("cam", -Math.PI/2, 1.12, 340,
+  new BABYLON.Vector3(55, 20, 0), scene);
+camera.lowerRadiusLimit = 150; camera.upperRadiusLimit = 700;
+camera.lowerBetaLimit = 0.25;  camera.upperBetaLimit = 1.52;
+camera.wheelDeltaPercentage = 0.02;
+camera.attachControl(canvas, true);
+camera.useAutoRotationBehavior = true;
+
+const hemi = new BABYLON.HemisphericLight("h", new BABYLON.Vector3(0.2,1,0.1), scene);
+hemi.intensity = 0.75;
+const dir = new BABYLON.DirectionalLight("d", new BABYLON.Vector3(-0.45,-1,0.35), scene);
+dir.position = new BABYLON.Vector3(140, 300, -90);
+dir.intensity = 0.9;
+const shadowGen = new BABYLON.ShadowGenerator(2048, dir);
+shadowGen.useBlurExponentialShadowMap = true;
+shadowGen.bias = 0.0008;
+
+/* 程序化环境反射(金属质感) */
+function makeEnv(){
+  const urls = [];
+  for(let f=0; f<6; f++){
+    const cv = document.createElement("canvas"); cv.width = cv.height = 128;
+    const g = cv.getContext("2d");
+    const gr = g.createLinearGradient(0,0,0,128);
+    gr.addColorStop(0,"#3c4454"); gr.addColorStop(.55,"#141821"); gr.addColorStop(1,"#05070b");
+    g.fillStyle = gr; g.fillRect(0,0,128,128);
+    g.fillStyle = "rgba(255,248,230,0.95)"; g.fillRect(18+f*8, 14, 13, 62);
+    g.fillStyle = "rgba(255,248,230,0.45)"; g.fillRect(44+f*6, 20, 8, 46);
+    g.fillStyle = "rgba(150,180,255,0.30)"; g.fillRect(86, 34, 30, 38);
+    urls.push(cv.toDataURL());
+  }
+  return BABYLON.CubeTexture.CreateFromImages(urls, scene);
+}
+const envTex = makeEnv();
+
+function silverMat(name, reflLevel){
+  const m = new BABYLON.StandardMaterial(name, scene);
+  m.diffuseColor  = new BABYLON.Color3(0.78, 0.79, 0.82);
+  m.specularColor = new BABYLON.Color3(0.95, 0.95, 0.95);
+  m.specularPower = 96;
+  m.reflectionTexture = envTex;
+  m.reflectionTexture.level = reflLevel;
+  return m;
+}
+
+/* 地面 */
+const ground = BABYLON.MeshBuilder.CreateGround("g", { width:1100, height:1100 }, scene);
+const gm = new BABYLON.StandardMaterial("gm", scene);
+gm.diffuseColor = new BABYLON.Color3(0.10, 0.115, 0.14);
+gm.specularColor = new BABYLON.Color3(0.04, 0.04, 0.05);
+ground.material = gm; ground.receiveShadows = true; ground.isPickable = false;
+
+/* 碗胎(车削) */
+const prof = [
+  [0,14.6],[21.5,14.6],[22.8,15.4],[60,41.9],[61.2,42.6],[58.8,42.2],[21.8,16.7],[0,16.5]
+].map(p => new BABYLON.Vector3(p[0], p[1], 0));
+const bowl = BABYLON.MeshBuilder.CreateLathe("bowl",
+  { shape:prof, tessellation:96, closed:true, sideOrientation:BABYLON.Mesh.DOUBLESIDE }, scene);
+bowl.material = silverMat("bowlM", 0.55);
+bowl.isPickable = false;
+shadowGen.addShadowCaster(bowl);
+
+/* 银片:扇形网格(带锤纹网格贴图) */
+function makeSheetTexture(){
+  const dt = new BABYLON.DynamicTexture("st", { width:1024, height:512 }, scene, true);
+  const c = dt.getContext();
+  const gr = c.createLinearGradient(0,0,0,512);
+  gr.addColorStop(0,"#cfd3da"); gr.addColorStop(1,"#b9bec7");
+  c.fillStyle = gr; c.fillRect(0,0,1024,512);
+  let seed = 7;
+  const rnd = () => (seed = (seed*16807) % 2147483647) / 2147483647;
+  for(let i=0;i<260;i++){ // 锤痕
+    const x = rnd()*1024, y = rnd()*512, r = 6+rnd()*14;
+    const d = c.createRadialGradient(x,y,1,x,y,r);
+    d.addColorStop(0,"rgba(60,66,78,0.20)"); d.addColorStop(0.7,"rgba(255,255,255,0.10)"); d.addColorStop(1,"rgba(0,0,0,0)");
+    c.fillStyle = d; c.beginPath(); c.arc(x,y,r,0,7); c.fill();
+  }
+  c.strokeStyle = "rgba(52,58,70,0.55)"; c.lineWidth = 2; // 平面网格
+  for(let x=0;x<=1024;x+=64){ c.beginPath(); c.moveTo(x,0); c.lineTo(x,512); c.stroke(); }
+  for(let y=0;y<=512;y+=64){ c.beginPath(); c.moveTo(0,y); c.lineTo(1024,y); c.stroke(); }
+  c.strokeStyle = "rgba(120,80,20,0.9)"; c.lineWidth = 5; // 两条直边
+  c.beginPath(); c.moveTo(2,0); c.lineTo(2,512); c.stroke();
+  c.beginPath(); c.moveTo(1022,0); c.lineTo(1022,512); c.stroke();
+  c.setLineDash([14,10]); c.strokeStyle = "rgba(52,58,70,0.8)"; c.lineWidth = 3;
+  c.beginPath(); c.moveTo(512,0); c.lineTo(512,512); c.stroke();
+  dt.update();
+  return dt;
+}
+const sheetMat = silverMat("sheetM", 0.5);
+sheetMat.diffuseTexture = makeSheetTexture();
+sheetMat.backFaceCulling = false;
+sheetMat.twoSidedLighting = true;
+
+const vcount = (NU+1)*(NV+1);
+const positions = new Float32Array(vcount*3);
+const normals   = new Float32Array(vcount*3);
+const uvs = new Float32Array(vcount*2);
+const indices = [];
+for(let i=0;i<=NU;i++) for(let j=0;j<=NV;j++){ uvs[(i*(NV+1)+j)*2] = i/NU; uvs[(i*(NV+1)+j)*2+1] = j/NV; }
+for(let i=0;i<NU;i++) for(let j=0;j<NV;j++){
+  const a = i*(NV+1)+j, b = (i+1)*(NV+1)+j;
+  indices.push(a, b, a+1, b, b+1, a+1);
+}
+const sheet = new BABYLON.Mesh("sheet", scene);
+{
+  const vd = new BABYLON.VertexData();
+  vd.positions = positions; vd.normals = normals; vd.uvs = uvs; vd.indices = indices;
+  vd.applyToMesh(sheet, true);
+}
+sheet.material = sheetMat; sheet.isPickable = false;
+shadowGen.addShadowCaster(sheet);
+
+/* 金色直边把手(可拖动) */
+const handleMat = new BABYLON.StandardMaterial("hm", scene);
+handleMat.diffuseColor = new BABYLON.Color3(0.85, 0.62, 0.15);
+handleMat.emissiveColor = new BABYLON.Color3(0.30, 0.21, 0.05);
+handleMat.specularColor = new BABYLON.Color3(0.6, 0.6, 0.6);
+const handleA = BABYLON.MeshBuilder.CreateCylinder("hA", { height:1, diameter:4, tessellation:12 }, scene);
+const handleB = BABYLON.MeshBuilder.CreateCylinder("hB", { height:1, diameter:4, tessellation:12 }, scene);
+handleA.material = handleMat; handleB.material = handleMat;
+
+/* 接缝对应点标记 */
+const NMK = 8;
+const matOpen = new BABYLON.StandardMaterial("mo", scene);
+matOpen.emissiveColor = new BABYLON.Color3(1, 0.29, 0.24); matOpen.diffuseColor = new BABYLON.Color3(0.4,0.05,0.05);
+const matClosed = new BABYLON.StandardMaterial("mc", scene);
+matClosed.emissiveColor = new BABYLON.Color3(0.24, 0.81, 0.56); matClosed.diffuseColor = new BABYLON.Color3(0.05,0.3,0.15);
+const matOver = new BABYLON.StandardMaterial("mv", scene);
+matOver.emissiveColor = new BABYLON.Color3(1, 0.62, 0.26); matOver.diffuseColor = new BABYLON.Color3(0.4,0.2,0.03);
+const mkA = [], mkB = [];
+for(let k=0;k<NMK;k++){
+  mkA.push(BABYLON.MeshBuilder.CreateSphere("a"+k, { diameter:2.6, segments:8 }, scene));
+  mkB.push(BABYLON.MeshBuilder.CreateSphere("b"+k, { diameter:2.6, segments:8 }, scene));
+  mkA[k].isPickable = mkB[k].isPickable = false;
+}
+let connLines = BABYLON.MeshBuilder.CreateLineSystem("conn", { lines:[[BABYLON.Vector3.Zero(), BABYLON.Vector3.Zero()]], updatable:true }, scene);
+connLines.color = new BABYLON.Color3(1, 0.3, 0.25); connLines.isPickable = false;
+let gapArc = BABYLON.MeshBuilder.CreateLines("ga", { points:[BABYLON.Vector3.Zero(), BABYLON.Vector3.One()], updatable:true }, scene);
+gapArc.color = new BABYLON.Color3(1, 0.22, 0.16); gapArc.isPickable = false;
+let overArc = BABYLON.MeshBuilder.CreateLines("oa", { points:[BABYLON.Vector3.Zero(), BABYLON.Vector3.One()], updatable:true }, scene);
+overArc.color = new BABYLON.Color3(1, 0.6, 0.15); overArc.isPickable = false;
+
+/* ---------------- 形变:平面扇形 → 锥面(处处可展) ---------------- */
+const G = {}; // 当前形变参数
+function edgePoint(beta, s){
+  const gam = G.g0 + beta / G.sinA;
+  const rho = s * G.sinA + G.rOff;
+  return new BABYLON.Vector3(G.sheetX + rho*Math.cos(gam), s*G.cosA + G.yLift, rho*Math.sin(gam));
+}
+const _q = new BABYLON.Quaternion();
+function setHandle(mesh, p0, p1){
+  mesh.position.copyFrom(p0.add(p1).scale(0.5));
+  const d = p1.subtract(p0);
+  mesh.scaling.y = d.length();
+  BABYLON.Quaternion.FromUnitVectorsToRef(BABYLON.Vector3.Up(), d.normalize(), _q);
+  mesh.rotationQuaternion = _q;
+}
+function updateSheet(){
+  const t = state.theta;
+  const sinA = 1 - t*C, cosA = Math.sqrt(Math.max(0, 1 - sinA*sinA));
+  const wrapT = smooth01(t / TH_FIT);
+  G.sinA = sinA; G.cosA = cosA;
+  G.sheetX = SHEET_X0 * (1 - wrapT);
+  G.yLift  = 0.6 * (1 - wrapT);
+  G.rOff   = 0.6 * wrapT;
+  G.span   = TH_P / sinA;
+  G.g0     = Math.PI/2 - G.span/2;   // 缝隙中心朝向相机
+  let p = 0;
+  for(let i=0;i<=NU;i++){
+    const beta = i/NU * TH_P;
+    const gam = G.g0 + beta / sinA;
+    const cg = Math.cos(gam), sg = Math.sin(gam);
+    for(let j=0;j<=NV;j++){
+      const s = S_IN + (S_OUT - S_IN) * j/NV;
+      const rho = s*sinA + G.rOff;
+      positions[p++] = rho*cg;
+      positions[p++] = s*cosA + G.yLift;
+      positions[p++] = rho*sg;
+    }
+  }
+  sheet.position.x = G.sheetX;
+  sheet.updateVerticesData(BABYLON.VertexBuffer.PositionKind, positions);
+  BABYLON.VertexData.ComputeNormals(positions, indices, normals);
+  sheet.updateVerticesData(BABYLON.VertexBuffer.NormalKind, normals);
+  sheet.refreshBoundingInfo();
+
+  setHandle(handleA, edgePoint(0, S_IN-5),    edgePoint(0, S_OUT+5));
+  setHandle(handleB, edgePoint(TH_P, S_IN-5), edgePoint(TH_P, S_OUT+5));
+
+  const gap = gapAt(t);
+  const closed = Math.abs(gap) <= 0.05, over = gap < -0.05;
+  const mm = closed ? matClosed : (over ? matOver : matOpen);
+  const lines = [];
+  for(let k=0;k<NMK;k++){
+    const s = S_IN + (S_OUT-S_IN) * (0.10 + 0.80*k/(NMK-1));
+    const pa = edgePoint(0, s), pb = edgePoint(TH_P, s);
+    mkA[k].position.copyFrom(pa); mkB[k].position.copyFrom(pb);
+    mkA[k].material = mm; mkB[k].material = mm;
+    lines.push([pa, pb]);
+  }
+  connLines = BABYLON.MeshBuilder.CreateLineSystem("conn", { lines:lines, instance:connLines });
+  connLines.color = over ? new BABYLON.Color3(1,0.6,0.15) : new BABYLON.Color3(1,0.3,0.25);
+  connLines.setEnabled(!closed);
+
+  const arcPts = (from, to) => {
+    const pts = [];
+    for(let k=0;k<=40;k++){
+      const gam = from + (to-from)*k/40;
+      const rho = S_OUT*sinA + G.rOff;
+      pts.push(new BABYLON.Vector3(G.sheetX + rho*Math.cos(gam), S_OUT*cosA + G.yLift, rho*Math.sin(gam)));
+    }
+    return pts;
+  };
+  if(gap > 0.15){
+    gapArc = BABYLON.MeshBuilder.CreateLines("ga", { points:arcPts(G.g0+G.span, G.g0+2*Math.PI), instance:gapArc });
+    gapArc.setEnabled(true);
+  } else gapArc.setEnabled(false);
+  if(over){
+    overArc = BABYLON.MeshBuilder.CreateLines("oa", { points:arcPts(G.g0, G.g0 + G.span - 2*Math.PI), instance:overArc });
+    overArc.setEnabled(true);
+  } else overArc.setEnabled(false);
+
+  const midGam = G.g0 + (G.span + 2*Math.PI)/2;
+  const rhoO = S_OUT*sinA + G.rOff;
+  G.labelAnchor = new BABYLON.Vector3(G.sheetX + rhoO*Math.cos(midGam), S_OUT*cosA + G.yLift + 4, rhoO*Math.sin(midGam));
+}
+
+/* ---------------- UI ---------------- */
+const $ = id => document.getElementById(id);
+const uiTheta=$("uiTheta"), uiSeam=$("uiSeam"), uiHard=$("uiHard"), uiYield=$("uiYield"),
+      uiDuct=$("uiDuct"), uiAnneal=$("uiAnneal"), uiHint=$("uiHint"),
+      thetaFill=$("thetaFill"), hardFill=$("hardFill"), seamLabel=$("seamLabel"),
+      slider=$("stepSlider"), stepLabel=$("stepLabel");
+function setHint(t){ uiHint.textContent = t; }
+
+function updatePanel(){
+  const t = state.theta, gap = gapAt(t);
+  uiTheta.textContent = t.toFixed(1) + "°";
+  thetaFill.style.width = (t/TH_MAX*100) + "%";
+  let seam;
+  if(gap > 0.05)       seam = { txt:`缝隙 ${gap.toFixed(1)} mm`, cls:"bad",  key:"open"  };
+  else if(gap < -0.05) seam = { txt:`叠边 ${(-gap).toFixed(1)} mm`, cls:"warn", key:"over"  };
+  else                 seam = { txt:"已闭合 ✓", cls:"ok",  key:"closed"};
+  uiSeam.textContent = seam.txt; uiSeam.className = seam.cls;
+  seamLabel.textContent = seam.txt; seamLabel.className = seam.cls;
+  if(seam.key !== prevSeam){
+    if(seam.key === "closed") setHint("接缝闭合!两侧对应点已逐点吸附对齐,银片贴牢碗胎。");
+    else if(seam.key === "over") setHint("卷过头了:接缝叠边。往回拖一点,或拖步骤条回到闭合那一步。");
+    else if(prevSeam !== "open") setHint("接缝重新张开。继续向中间卷合两条直边。");
+    prevSeam = seam.key;
+  }
+  const hp = state.H / D0;
+  uiHard.textContent = Math.round(hp*100) + "%";
+  hardFill.style.width = (hp*100) + "%";
+  uiYield.textContent = Math.round(55 + 125*hp) + " MPa";
+  uiDuct.textContent = (D0 - state.H).toFixed(0) + "°(当前可卷至 " + Math.min(TH_MAX, t + D0 - state.H).toFixed(0) + "°)";
+  uiAnneal.textContent = state.anneals + " 次";
+}
+function updateAll(){ updateSheet(); updatePanel(); }
+
+/* ---------------- 步骤条(历史回溯) ---------------- */
+let steps = [{ theta:0, H:0, anneals:0, label:"初始:扇形银片 291.2°(比碗口所需少 4°)" }];
+let stepIdx = 0;
+function syncSlider(){
+  slider.max = steps.length - 1; slider.value = stepIdx;
+  stepLabel.textContent = `${stepIdx+1}/${steps.length} · ${steps[stepIdx].label}`;
+}
+function pushStep(label){
+  steps.length = stepIdx + 1;
+  steps.push({ theta:state.theta, H:state.H, anneals:state.anneals, label });
+  stepIdx = steps.length - 1;
+  syncSlider();
+}
+slider.addEventListener("input", () => {
+  stepIdx = +slider.value;
+  const s = steps[stepIdx];
+  state.theta = s.theta; state.H = s.H; state.anneals = s.anneals;
+  state.thetaMaxCamp = s.theta;
+  syncSlider(); updateAll();
+  if(stepIdx < steps.length - 1) setHint("正在回看历史步骤 —— 继续卷合或退火将覆盖之后的步骤。");
+});
+
+/* ---------------- 卷合 / 退火 ---------------- */
+function rollTo(raw){
+  const head = D0 - state.H;
+  const maxA = Math.min(state.theta + head, TH_MAX);
+  let t = Math.max(0, Math.min(raw, maxA));
+  if(raw > maxA + 0.01 && head < 1)
+    setHint("银片已加工硬化到极限,卷不动了 —— 点「退火」让屈服点回落。");
+  if(Math.abs(gapAt(t)) < SNAP_MM && TH_CLOSE <= maxA + 0.6) t = TH_CLOSE; // 吸附
+  if(t > state.theta){
+    const fresh = Math.max(0, t - Math.max(state.theta, state.thetaMaxCamp));
+    const refam = (t - state.theta) - fresh;
+    state.H = Math.min(D0, state.H + fresh + refam*0.3); // 重复区间硬化较慢
+    if(t > state.thetaMaxCamp) state.thetaMaxCamp = t;
+  }
+  state.theta = t;
+  updateAll();
+}
+$("btnAnneal").addEventListener("click", () => {
+  if(state.H < 0.5){ setHint("当前几乎没有加工硬化,无需退火。"); return; }
+  state.H = Math.max(0, state.H - ANNEAL_RECOVER);
+  state.anneals++;
+  state.thetaMaxCamp = state.theta;
+  annealFlash = 1;
+  pushStep(`退火 #${state.anneals}:屈服点回落,已卷角度保留`);
+  setHint(`退火完成(第 ${state.anneals} 次):硬化部分回复,可继续卷合。退火次数已记录。`);
+  updateAll();
+});
+$("btnReset").addEventListener("click", () => {
+  state.theta = 0; state.H = 0; state.anneals = 0; state.thetaMaxCamp = 0;
+  steps = [{ theta:0, H:0, anneals:0, label:"初始:扇形银片 291.2°(比碗口所需少 4°)" }];
+  stepIdx = 0; syncSlider(); updateAll();
+  setHint("已复位。拖动两条金色直边往中间卷合;预置扇形角比碗口少 4°,直接卷会差一条缝。");
+});
+
+/* ---------------- 拖动直边 ---------------- */
+function toScreen(v3){
+  const vp = camera.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight());
+  const p = BABYLON.Vector3.Project(v3, BABYLON.Matrix.Identity(), scene.getTransformMatrix(), vp);
+  return { x:p.x * canvas.clientWidth / engine.getRenderWidth(),
+           y:p.y * canvas.clientHeight / engine.getRenderHeight(), z:p.z };
+}
+let drag = null;
+scene.onPointerObservable.add(pi => {
+  if(pi.type === BABYLON.PointerEventTypes.POINTERDOWN){
+    const pick = scene.pick(scene.pointerX, scene.pointerY, m => m === handleA || m === handleB);
+    if(pick && pick.hit){
+      camera.detachControl();
+      const other = pick.pickedMesh === handleA ? handleB : handleA;
+      const a = toScreen(pick.pickedMesh.getAbsolutePosition());
+      const b = toScreen(other.getAbsolutePosition());
+      let dx = b.x - a.x, dy = b.y - a.y;
+      const len = Math.hypot(dx, dy);
+      if(len < 8){ dx = 1; dy = 0; } else { dx /= len; dy /= len; }
+      drag = { sx:scene.pointerX, sy:scene.pointerY, dirX:dx, dirY:dy, theta0:state.theta };
+      try{ canvas.setPointerCapture(pi.event.pointerId); }catch(e){}
+    }
+  } else if(pi.type === BABYLON.PointerEventTypes.POINTERMOVE && drag){
+    const along = (scene.pointerX - drag.sx)*drag.dirX + (scene.pointerY - drag.sy)*drag.dirY;
+    rollTo(drag.theta0 + along * 0.3);
+  } else if(pi.type === BABYLON.PointerEventTypes.POINTERUP && drag){
+    if(Math.abs(state.theta - drag.theta0) > 0.3)
+      pushStep(`卷合至 ${state.theta.toFixed(1)}°`);
+    drag = null;
+    camera.attachControl(canvas, true);
+  }
+});
+
+/* ---------------- 主循环 ---------------- */
+setHint("拖动银片两条金色直边往中间卷合。注意:银片每卷一次都会积累硬化,能卷到的最大角度会越来越小。");
+updateAll(); syncSlider();
+engine.runRenderLoop(() => {
+  if(annealFlash > 0.01){
+    sheetMat.emissiveColor.set(0.55*annealFlash, 0.22*annealFlash, 0.03*annealFlash);
+    annealFlash *= 0.95;
+  } else sheetMat.emissiveColor.set(0,0,0);
+  if(G.labelAnchor){
+    const s = toScreen(G.labelAnchor);
+    if(s.z > 0 && s.z < 1){
+      seamLabel.hidden = false;
+      seamLabel.style.left = s.x + "px";
+      seamLabel.style.top  = s.y + "px";
+    } else seamLabel.hidden = true;
+  }
+  scene.render();
+});
+window.addEventListener("resize", () => engine.resize());
+})();
+</script>
